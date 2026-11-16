@@ -42,12 +42,13 @@ impl GameBoy {
         Ok(())
     }
 
-    /// Comme `run_frame`, mais s'arrête avant d'exécuter une instruction si `stop(pc)` répond
-    /// `true`. Renvoie `true` si on s'est arrêté en route ; l'appel suivant reprend l'image là
-    /// où elle en était.
-    pub fn run_frame_until(&mut self, stop: impl Fn(u16) -> bool) -> Result<bool> {
+    /// Comme `run_frame`, mais s'arrête avant d'exécuter une instruction si `stop(console)`
+    /// répond `true`. Renvoie `true` si on s'est arrêté en route ; l'appel suivant reprend
+    /// l'image là où elle en était. `stop` voit la console avant chaque instruction : le
+    /// dashboard s'en sert aussi pour suivre les appels.
+    pub fn run_frame_until(&mut self, mut stop: impl FnMut(&GameBoy) -> bool) -> Result<bool> {
         while self.frame_cycles < CYCLES_PER_FRAME {
-            if stop(self.cpu.pc()) {
+            if stop(self) {
                 return Ok(true);
             }
             self.step()?;
@@ -120,7 +121,7 @@ mod tests {
     #[test]
     fn s_arreter_au_milieu_d_une_image_puis_reprendre() {
         let mut gb = GameBoy::new(Cartridge::from_bytes(vec![0; 0x8000]).unwrap()); // que des NOP
-        assert!(gb.run_frame_until(|pc| pc == 0x0110).unwrap());
+        assert!(gb.run_frame_until(|gb| gb.cpu().pc() == 0x0110).unwrap());
         assert_eq!(gb.cpu().pc(), 0x0110);
         assert_eq!(gb.frame_cycles, 16 * 4); // 16 NOP exécutés
 

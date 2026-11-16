@@ -39,6 +39,11 @@ impl Timer {
         std::mem::take(&mut self.interrupt)
     }
 
+    /// Le compteur interne de 16 bits (DIV en est l'octet haut).
+    pub fn counter(&self) -> u16 {
+        self.counter
+    }
+
     pub fn read(&self, addr: u16) -> u8 {
         match addr {
             0xFF04 => (self.counter >> 8) as u8,

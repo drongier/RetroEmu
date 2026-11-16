@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 
 use crate::font::{self, ADVANCE};
 use crate::gui;
-use crate::ppu;
+use retro_emu::ppu;
 
 /// Hauteur d'une ligne : 7 pixels de lettres et 2 d'espace. 144 / 9 = 16 lignes.
 pub const LINE_HEIGHT: usize = 9;

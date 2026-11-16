@@ -27,6 +27,21 @@ pub trait Mbc {
     fn ram_mut(&mut self) -> &mut [u8] {
         &mut []
     }
+    /// Les banques visibles en ce moment (pour le dashboard). Sans MBC : 0, 1, pas de RAM.
+    fn banks(&self) -> Banks {
+        Banks { rom0: 0, romx: 1, ram: None }
+    }
+}
+
+/// Les banques que le CPU voit en ce moment, une fois les numéros repliés sur la taille réelle.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Banks {
+    /// Banque visible en 0x0000–0x3FFF (0, sauf en mode 1 du MBC1).
+    pub rom0: usize,
+    /// Banque visible en 0x4000–0x7FFF.
+    pub romx: usize,
+    /// Banque de RAM visible en 0xA000–0xBFFF, ou `None` si la RAM est fermée ou absente.
+    pub ram: Option<usize>,
 }
 
 /// Cartouche sans MBC : 32 KiB de ROM directement visibles, pas de RAM.
@@ -57,8 +72,17 @@ impl Mbc for RomOnly {
 /// Octet `offset` de la banque `bank` de la ROM. Une banque qui n'existe pas (au-delà de
 /// la taille de la ROM) revient au début : le MBC ignore les bits de numéro en trop.
 fn read_banked_rom(rom: &[u8], bank: usize, offset: usize) -> u8 {
-    let banks = (rom.len() / ROM_BANK_SIZE).max(1);
-    rom.get((bank % banks) * ROM_BANK_SIZE + offset).copied().unwrap_or(0xFF)
+    rom.get((bank % rom_banks(rom)) * ROM_BANK_SIZE + offset).copied().unwrap_or(0xFF)
+}
+
+/// Nombre de banques de 16 KiB dans la ROM (au moins 1).
+fn rom_banks(rom: &[u8]) -> usize {
+    (rom.len() / ROM_BANK_SIZE).max(1)
+}
+
+/// Nombre de banques de 8 KiB dans la RAM (au moins 1 : les RAM de 2 Ko en font une).
+fn ram_banks(ram: &[u8]) -> usize {
+    (ram.len() / RAM_BANK_SIZE).max(1)
 }
 
 /// Position dans `ram` de l'adresse `addr` (0xA000–0xBFFF) de la banque `bank`.
@@ -148,6 +172,17 @@ impl Mbc for Mbc1 {
     fn ram_mut(&mut self) -> &mut [u8] {
         &mut self.ram
     }
+
+    fn banks(&self) -> Banks {
+        let rom0 = if self.advanced_mode { (self.bank_high as usize) << 5 } else { 0 };
+        let romx = (self.bank_high as usize) << 5 | self.bank_low as usize;
+        let ram_bank = if self.advanced_mode { self.bank_high as usize } else { 0 };
+        Banks {
+            rom0: rom0 % rom_banks(&self.rom),
+            romx: romx % rom_banks(&self.rom),
+            ram: (self.ram_enabled && !self.ram.is_empty()).then(|| ram_bank % ram_banks(&self.ram)),
+        }
+    }
 }
 
 /// Le MBC2 a sa RAM dans la puce : 512 cases de 4 bits.
@@ -217,6 +252,10 @@ impl Mbc for Mbc2 {
     fn ram_mut(&mut self) -> &mut [u8] {
         &mut self.ram
     }
+
+    fn banks(&self) -> Banks {
+        Banks { rom0: 0, romx: self.bank as usize % rom_banks(&self.rom), ram: self.ram_enabled.then_some(0) }
+    }
 }
 
 /// MBC5 : jusqu'à 8 Mo de ROM (512 banques) et 128 Ko de RAM (16 banques).
@@ -277,6 +316,15 @@ impl Mbc for Mbc5 {
 
     fn ram_mut(&mut self) -> &mut [u8] {
         &mut self.ram
+    }
+
+    fn banks(&self) -> Banks {
+        Banks {
+            rom0: 0,
+            romx: self.rom_bank as usize % rom_banks(&self.rom),
+            ram: (self.ram_enabled && !self.ram.is_empty())
+                .then(|| self.ram_bank as usize % ram_banks(&self.ram)),
+        }
     }
 }
 
@@ -365,6 +413,18 @@ mod tests {
         assert_eq!(mbc.read_ram(0xA000), 0x33);
         mbc.write_rom(0x4000, 0);
         assert_eq!(mbc.read_ram(0xA000), 0x22); // la banque 0 a gardé sa valeur
+    }
+
+    #[test]
+    fn mbc1_banks_donne_les_banques_visibles() {
+        let mut mbc = Mbc1::new(numbered_rom(128), 0x8000);
+        assert_eq!(mbc.banks(), Banks { rom0: 0, romx: 1, ram: None });
+        mbc.write_rom(0x0000, 0x0A); // RAM ouverte
+        mbc.write_rom(0x2000, 0x05);
+        mbc.write_rom(0x4000, 0x02);
+        assert_eq!(mbc.banks(), Banks { rom0: 0, romx: 0x45, ram: Some(0) });
+        mbc.write_rom(0x6000, 0x01); // mode 1
+        assert_eq!(mbc.banks(), Banks { rom0: 0x40, romx: 0x45, ram: Some(2) });
     }
 
     #[test]

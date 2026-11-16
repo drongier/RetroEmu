@@ -42,6 +42,14 @@ impl Bus {
         &self.cartridge
     }
 
+    pub fn ppu(&self) -> &Ppu {
+        &self.ppu
+    }
+
+    pub fn timer(&self) -> &Timer {
+        &self.timer
+    }
+
     pub fn new(cartridge: Cartridge) -> Bus {
         Bus {
             cartridge,
@@ -98,6 +106,16 @@ impl Bus {
             0xFF80..=0xFFFE => self.hram[(addr - 0xFF80) as usize] = value,
             0xFFFF => self.ie = value,
             _ => {}
+        }
+    }
+
+    /// Comme `read8`, mais la VRAM et l'OAM restent lisibles pendant que la PPU s'en sert.
+    /// Pour regarder la mémoire (dashboard) sans dépendre du mode en cours.
+    pub fn peek8(&self, addr: u16) -> u8 {
+        match addr {
+            0x8000..=0x9FFF => self.ppu.vram()[(addr - 0x8000) as usize],
+            0xFE00..=0xFE9F => self.ppu.oam()[(addr - 0xFE00) as usize],
+            _ => self.read8(addr),
         }
     }
 
@@ -187,6 +205,15 @@ mod tests {
 
     fn bus() -> Bus {
         Bus::new(Cartridge::from_bytes(vec![0; 0x8000]).unwrap())
+    }
+
+    #[test]
+    fn peek8_voit_la_vram_pendant_le_dessin() {
+        let mut bus = bus();
+        bus.write8(0x8000, 0x42); // au démarrage, la PPU est en mode 2 : la VRAM est libre
+        bus.tick(80); // mode 3 : le CPU lit 0xFF
+        assert_eq!(bus.read8(0x8000), 0xFF);
+        assert_eq!(bus.peek8(0x8000), 0x42);
     }
 
     #[test]

@@ -4,7 +4,7 @@ use anyhow::{Context, Result, bail};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use crate::mbc::{Mbc, Mbc1, Mbc2, Mbc5, RomOnly};
+use crate::mbc::{Banks, Mbc, Mbc1, Mbc2, Mbc5, RomOnly};
 
 /// Informations lues dans le header de la ROM (0x0134–0x014F).
 #[derive(Debug, Clone)]
@@ -193,6 +193,16 @@ impl Cartridge {
 
     pub fn write_ram(&mut self, addr: u16, value: u8) {
         self.mbc.write_ram(addr, value);
+    }
+
+    /// Les banques que le MBC montre en ce moment.
+    pub fn banks(&self) -> Banks {
+        self.mbc.banks()
+    }
+
+    /// Le fichier .sav, si la cartouche a une pile et de la RAM.
+    pub fn save_path(&self) -> Option<&Path> {
+        self.save_path.as_deref()
     }
 }
 

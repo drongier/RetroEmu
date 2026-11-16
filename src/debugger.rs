@@ -7,8 +7,8 @@
 
 use anyhow::{Result, bail};
 
-use crate::cpu::disassemble;
-use crate::gameboy::GameBoy;
+use retro_emu::cpu::disassemble;
+use retro_emu::gameboy::GameBoy;
 
 /// Images dans une seconde d'émulation (59,7 en vrai, arrondi).
 const FRAMES_PER_SECOND: u32 = 60;
@@ -197,7 +197,7 @@ impl Debugger {
         if self.breakpoints.contains(&gb.cpu().pc()) {
             gb.step()?;
         }
-        gb.run_frame_until(|pc| self.breakpoints.contains(&pc))
+        gb.run_frame_until(|gb| self.breakpoints.contains(&gb.cpu().pc()))
     }
 }
 
@@ -230,7 +230,7 @@ fn print_memory(gb: &GameBoy, addr: u16, count: u16) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cartridge::Cartridge;
+    use retro_emu::cartridge::Cartridge;
 
     fn nop_gameboy() -> GameBoy {
         GameBoy::new(Cartridge::from_bytes(vec![0; 0x8000]).unwrap()) // que des NOP

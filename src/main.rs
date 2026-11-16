@@ -1,15 +1,7 @@
 mod browser;
-mod bus;
-mod cartridge;
-mod cpu;
 mod debugger;
 mod font;
-mod gameboy;
 mod gui;
-mod joypad;
-mod mbc;
-mod ppu;
-mod timer;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -24,10 +16,11 @@ use sdl2::pixels::PixelFormatEnum;
 use sdl2::render::Texture;
 
 use browser::Browser;
-use cartridge::Cartridge;
 use debugger::Debugger;
-use gameboy::{CYCLES_PER_FRAME, GameBoy};
-use joypad::Button;
+use retro_emu::cartridge::Cartridge;
+use retro_emu::gameboy::{CYCLES_PER_FRAME, GameBoy};
+use retro_emu::joypad::Button;
+use retro_emu::ppu;
 
 /// Taille de l'écran virtuel (le jeu + la barre), en pixels.
 /// SDL compte en u32, la GUI en usize.

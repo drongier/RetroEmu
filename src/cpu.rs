@@ -33,6 +33,23 @@ const FLAG_N: u8 = 0x40; // la dernière opération était une soustraction
 const FLAG_H: u8 = 0x20; // retenue du bit 3 vers le bit 4 (half-carry)
 const FLAG_C: u8 = 0x10; // retenue du bit 7 (carry)
 
+/// Les registres du CPU à un instant donné (lecture seule).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Registers {
+    pub a: u8,
+    pub f: u8,
+    pub b: u8,
+    pub c: u8,
+    pub d: u8,
+    pub e: u8,
+    pub h: u8,
+    pub l: u8,
+    pub sp: u16,
+    pub pc: u16,
+    pub ime: bool,
+    pub halted: bool,
+}
+
 pub struct Cpu {
     a: u8,
     /// Drapeaux : Z (bit 7), N (bit 6), H (bit 5), C (bit 4). Les bits 0-3 valent toujours 0.
@@ -175,6 +192,24 @@ impl Cpu {
     /// Adresse de la prochaine instruction.
     pub fn pc(&self) -> u16 {
         self.pc
+    }
+
+    /// Une copie de tous les registres, pour les afficher.
+    pub fn registers(&self) -> Registers {
+        Registers {
+            a: self.a,
+            f: self.f,
+            b: self.b,
+            c: self.c,
+            d: self.d,
+            e: self.e,
+            h: self.h,
+            l: self.l,
+            sp: self.sp,
+            pc: self.pc,
+            ime: self.ime,
+            halted: self.halted,
+        }
     }
 
     /// Lit l'octet pointé par PC, puis avance PC.

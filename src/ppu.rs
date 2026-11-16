@@ -128,6 +128,31 @@ impl Ppu {
         &self.framebuffer
     }
 
+    /// Toute la VRAM, sans le verrou du mode 3 (pour le dashboard).
+    pub fn vram(&self) -> &[u8] {
+        &self.vram
+    }
+
+    /// Toute l'OAM, sans le verrou des modes 2 et 3 (pour le dashboard).
+    pub fn oam(&self) -> &[u8] {
+        &self.oam
+    }
+
+    /// Dots écoulés dans la ligne en cours (0 à 455).
+    pub fn dots(&self) -> u32 {
+        self.dots
+    }
+
+    /// Le mode en cours, tel que STAT l'affiche : 0 HBlank, 1 VBlank, 2 OAM scan, 3 dessin.
+    pub fn mode_number(&self) -> u8 {
+        self.mode() as u8
+    }
+
+    /// La ligne de la window qui sera dessinée ensuite.
+    pub fn window_line(&self) -> u8 {
+        self.window_line
+    }
+
     /// Avance de `cycles` dots. Renvoie les interruptions demandées, avec les bits de IF
     /// (`INT_VBLANK`, `INT_STAT`), ou 0 si aucune.
     pub fn tick(&mut self, cycles: u32) -> u8 {

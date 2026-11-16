@@ -3,7 +3,7 @@
 //! ensuite le tout d'un seul bloc, avec les 4 verts de la Game Boy.
 
 use crate::font::{self, ADVANCE, GLYPH_HEIGHT};
-use crate::ppu;
+use retro_emu::ppu;
 
 pub const WIDTH: usize = ppu::SCREEN_WIDTH;
 /// La barre commence sous la dernière ligne du jeu.
