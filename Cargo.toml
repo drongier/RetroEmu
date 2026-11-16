@@ -12,3 +12,15 @@ anyhow = "1.0"
 log = "0.4"
 env_logger = "0.11"
 
+# Dashboard de debug (hors évaluation) : uniquement avec `--features dashboard`.
+eframe = { version = "0.35", optional = true }
+rfd = { version = "0.18", optional = true }
+
+[features]
+dashboard = ["dep:eframe", "dep:rfd"]
+
+[[bin]]
+name = "dashboard"
+path = "src/bin/dashboard/main.rs"
+required-features = ["dashboard"]
+

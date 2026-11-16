@@ -17,3 +17,6 @@ en.subject.pdf
 .idea/
 .vscode/
 *.swp
+
+# Maquettes de brainstorming
+.superpowers/
