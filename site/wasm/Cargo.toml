@@ -1,0 +1,21 @@
+# RetroEmu dans le navigateur. Voir site/README.md pour la commande de compilation.
+[package]
+name = "retroemu_web"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+retro_emu = { path = "core" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

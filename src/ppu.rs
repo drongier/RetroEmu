@@ -3,7 +3,7 @@
 //! Elle possède sa mémoire (VRAM, OAM) et ses registres, fait avancer LY ligne par ligne,
 //! et dessine chaque ligne dans un framebuffer de 160 × 144 teintes (0 = blanc, 3 = noir).
 //!
-//! Pour l'instant le fond et la window sont dessinés. Les sprites viendront ensuite.
+//! Chaque ligne combine trois couches : le fond, la window et les sprites.
 
 /// Durée d'une ligne, en dots (1 dot = 1 T-cycle).
 const DOTS_PER_LINE: u32 = 456;

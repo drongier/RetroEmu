@@ -1,5 +1,9 @@
 # Build Cargo
 /target/
+/site/wasm/target/
+
+# Python
+__pycache__/
 
 # ROMs et sauvegardes : jamais dans le dépôt (cf. sujet)
 *.gb

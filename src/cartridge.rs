@@ -69,12 +69,12 @@ impl Header {
         self.header_checksum == self.computed_checksum
     }
 
-    /// Le jeu sait-il utiliser les fonctions de la CGB ? (0x80 = compatible, 0xC0 = CGB uniquement)
     /// La cartouche a-t-elle une pile pour garder sa RAM console éteinte ?
     pub fn has_battery(&self) -> bool {
         matches!(self.cartridge_type, 0x03 | 0x06 | 0x09 | 0x0D | 0x0F | 0x10 | 0x13 | 0x1B | 0x1E | 0x22 | 0xFF)
     }
 
+    /// Le jeu sait-il utiliser les fonctions de la CGB ? (0x80 = compatible, 0xC0 = CGB uniquement)
     pub fn supports_cgb(&self) -> bool {
         self.cgb_flag & 0x80 != 0
     }

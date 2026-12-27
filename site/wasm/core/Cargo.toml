@@ -1,0 +1,13 @@
+# Le cœur de RetroEmu, sans SDL2 : les mêmes sources que le programme évalué, compilées telles quelles.
+[package]
+name = "retro_emu"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "../../../src/lib.rs"
+
+[dependencies]
+anyhow = "1.0"
+log = "0.4"

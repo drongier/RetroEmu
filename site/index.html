@@ -1,303 +1,1167 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Game Boy éclatée</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,600;0,800;1,800&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<style>
-/* Mise en page : scène 3D collée plein écran et pilotée par le scroll ; légende en bas à gauche,
-   fiche du composant en tiroir à droite, liste complète en fin de page. */
-:root {
-  --bg: #dfe2cf;        /* écran LCD éteint */
-  --surface: #f1f2e7;
-  --ink: #1c1e4b;       /* bleu des inscriptions de la coque */
-  --muted: #565976;
-  --accent: #a3195b;    /* magenta des boutons A et B */
-  --on-accent: #ffffff;
-  --line: rgba(28, 30, 75, .2);
-  --lcd0: #d2dd9d; --lcd1: #9fb361; --lcd2: #4c6b39; --lcd3: #1c3523;
-  --code-bg: #1c1e4b; --code-fg: #e9eadc; --code-dim: #a3a6c8;
-  --g1: #a3195b; --g2: #2a58ad; --g3: #23734a; --g4: #9a5a00; --on-g: #ffffff;
-  --display: 'Archivo', 'Arial Narrow', Arial, sans-serif;
-  --body: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
-  --gutter-l: max(16px, env(safe-area-inset-left, 0px));
-  --gutter-r: max(16px, env(safe-area-inset-right, 0px));
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #14162c; --surface: #1d2040; --ink: #e8e7dc; --muted: #a5a5bd; --accent: #f0639f; --on-accent: #14162c;
-    --line: rgba(232, 231, 220, .18); --code-bg: #0d0f20; --code-fg: #e9eadc; --code-dim: #8d90b3;
-    --g1: #f0639f; --g2: #86aef3; --g3: #7fcc99; --g4: #e3aa4d; --on-g: #14162c;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #14162c; --surface: #1d2040; --ink: #e8e7dc; --muted: #a5a5bd; --accent: #f0639f; --on-accent: #14162c;
-  --line: rgba(232, 231, 220, .18); --code-bg: #0d0f20; --code-fg: #e9eadc; --code-dim: #8d90b3;
-  --g1: #f0639f; --g2: #86aef3; --g3: #7fcc99; --g4: #e3aa4d; --on-g: #14162c;
-  color-scheme: dark;
-}
-
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16px/1.55 var(--body); }
-button, input, select { font: inherit; color: inherit; }
-button { cursor: pointer; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-code, kbd { font-family: var(--mono); font-size: .88em; }
-kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .35em; }
-
-/* ── Barre du haut ── */
-.topbar {
-  position: fixed; inset: 0 0 auto 0; z-index: 20; display: flex; align-items: center; gap: 20px;
-  padding: calc(10px + env(safe-area-inset-top, 0px)) var(--gutter-r) 10px var(--gutter-l);
-  pointer-events: none;
-}
-.topbar > * { pointer-events: auto; }
-.mark { font: italic 800 1.15rem/1 var(--display); letter-spacing: -.01em; color: var(--ink); text-decoration: none; }
-.mark small { font: 500 .72rem var(--mono); color: var(--muted); margin-left: .5em; letter-spacing: 0; }
-#stages { list-style: none; display: flex; gap: 2px; margin: 0 0 0 auto; padding: 0; }
-#stages button { display: flex; align-items: center; gap: 6px; border: 0; background: none; padding: 6px 8px; border-radius: 4px; font: 500 .78rem var(--mono); color: var(--muted); }
-#stages b { display: grid; place-items: center; width: 1.5em; height: 1.5em; border: 1.5px solid currentColor; border-radius: 50%; font-weight: 600; font-size: .72rem; }
-#stages button:hover { color: var(--ink); }
-#stages .on button { color: var(--ink); }
-#stages .on b { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.panel-open #stages span { display: none; }
-@media (max-width: 1080px) { #stages span { display: none; } }
-@media (max-width: 600px) { .mark small { display: none; } #stages button { padding: 6px 3px; } }
-
-/* ── Scène ── */
-.track { height: 780vh; position: relative; }
-.stage { position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden; }
-#scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
-#hotspots { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.hs { position: absolute; left: 0; top: 0; margin: -9px 0 0 -9px; display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; pointer-events: auto; will-change: transform; }
-.hs .dot { width: 18px; height: 18px; flex: none; border-radius: 50%; background: var(--accent); border: 3px solid var(--surface); box-shadow: 0 0 0 1.5px var(--accent); }
-.hs .tx { display: none; font: 600 .74rem/1 var(--mono); background: var(--accent); color: var(--on-accent); padding: 6px 8px; border-radius: 3px; white-space: nowrap; }
-.hs:hover, .hs:focus-visible, .hs.on { z-index: 2; }
-.hs:hover .tx, .hs:focus-visible .tx, .hs.on .tx { display: block; }
-.hs:hover .dot, .hs.on .dot { background: var(--surface); }
-
-.caption { position: absolute; left: var(--gutter-l); right: var(--gutter-r); bottom: max(5vh, 28px); width: fit-content; max-width: 30rem; padding: 14px 18px 16px; border-radius: 6px; background: color-mix(in srgb, var(--bg) 80%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); pointer-events: none; }
-.caption .kicker { font: 600 .74rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
-.caption h1 { font: italic 800 clamp(1.7rem, 3.3vw, 2.7rem)/1.05 var(--display); letter-spacing: -.02em; margin: 0 0 12px; text-wrap: balance; }
-.caption p.text { margin: 0; max-width: 27rem; color: var(--muted); font-size: 1.02rem; }
-.hint { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); font: 600 .74rem var(--mono); color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
-.hint::after { content: ''; display: block; width: 1.5px; height: 22px; background: currentColor; margin: 6px auto 0; animation: drop 1.6s ease-in-out infinite; transform-origin: top; }
-@keyframes drop { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
-@media (prefers-reduced-motion: reduce) { .hint::after { animation: none; } }
-.bar { position: absolute; inset: auto 0 0 0; height: 3px; background: var(--accent); transform-origin: left; transform: scaleX(0); }
-.fallback h1 { font: italic 800 clamp(1.7rem, 3.3vw, 2.7rem)/1.05 var(--display); letter-spacing: -.02em; margin: 0 0 12px; }
-.fallback .kicker { font: 600 .74rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
-.fallback { display: none; padding: 120px var(--gutter-r) 0 var(--gutter-l); max-width: 44rem; }
-.no3d .track { height: auto; }
-.no3d .stage { display: none; }
-.no3d .fallback { display: block; }
-@media (max-width: 820px) {
-  .caption h1 { font-size: 1.45rem; }
-  .caption p.text { font-size: .92rem; }
-  .panel-open .caption, .panel-open .hint { display: none; }
-  .hint { display: none; }
-}
-
-/* ── Fiche ── */
-.panel { position: fixed; inset: 0 0 0 auto; z-index: 30; width: min(560px, 100vw); display: flex; flex-direction: column; background: var(--surface); border-left: 1.5px solid var(--ink); padding-top: env(safe-area-inset-top, 0px); }
-.panel-head { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 18px 24px 14px; border-bottom: 1px solid var(--line); }
-.panel-head .kicker { grid-column: 1; font: 600 .72rem var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin: 0; }
-.panel-head h2 { grid-column: 1; font: italic 800 1.9rem/1.05 var(--display); letter-spacing: -.02em; margin: 0; }
-#panel-close { grid-column: 2; grid-row: 1 / span 2; align-self: start; width: 36px; height: 36px; border: 1.5px solid var(--ink); border-radius: 50%; background: none; font-size: 1.1rem; line-height: 1; }
-#panel-close:hover { background: var(--ink); color: var(--surface); }
-#panel-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 8px 0 0; }
-#panel-meta div { display: flex; gap: 8px; align-items: baseline; }
-#panel-meta dt { font: 500 .72rem var(--mono); color: var(--muted); }
-#panel-meta dd { margin: 0; font-size: .86rem; }
-#panel-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 24px 28px; }
-.panel-foot { display: flex; justify-content: space-between; gap: 12px; padding: 10px 24px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); }
-.panel-foot button { border: 0; background: none; font: 600 .78rem var(--mono); color: var(--muted); padding: 6px 0; }
-.panel-foot button:hover { color: var(--accent); }
-@media (max-width: 820px) {
-  .panel { inset: auto 0 0 0; width: auto; height: 76vh; height: 76dvh; border-left: 0; border-top: 1.5px solid var(--ink); padding-top: 0; }
-  .panel-head { padding: 14px var(--gutter-r) 12px var(--gutter-l); }
-  .panel-head h2 { font-size: 1.5rem; }
-  #panel-body { padding: 4px var(--gutter-r) 24px var(--gutter-l); }
-  .panel-foot { padding-left: var(--gutter-l); padding-right: var(--gutter-r); }
-}
-
-#panel-body > * { min-width: 0; }
-#panel-body p { margin: 14px 0; }
-#panel-body .lede { font-size: 1.08rem; line-height: 1.5; }
-#panel-body h3 { font: 800 1.05rem/1.2 var(--display); margin: 30px 0 -4px; }
-#panel-body ul, #panel-body ol { margin: 12px 0; padding-left: 1.2em; }
-#panel-body li { margin: 6px 0; }
-#panel-body .tight { list-style: none; padding: 0; font-size: .9rem; color: var(--muted); }
-#panel-body .tight b { font-family: var(--mono); color: var(--ink); }
-#panel-body .note { font-size: .88rem; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 10px; }
-
-figure.code { margin: 16px 0; }
-figure.code figcaption { font: 500 .72rem var(--mono); color: var(--muted); margin-bottom: 4px; }
-pre { margin: 0; font: 400 .8rem/1.55 var(--mono); overflow-x: auto; }
-figure.code pre { background: var(--code-bg); color: var(--code-fg); padding: 12px 14px; border-radius: 4px; }
-figure.code i { font-style: normal; color: var(--code-dim); }
-pre.tree { margin: 14px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 4px; }
-pre.calc { margin: 12px 0 0; padding-left: 12px; border-left: 2px solid var(--line); font-size: .86rem; }
-
-.widget { margin: 20px 0; padding: 14px 14px 12px; border: 1.5px solid var(--ink); border-radius: 6px; background: var(--bg); display: flex; flex-direction: column; gap: 10px; }
-.widget > * { margin: 0 !important; min-width: 0; }
-.widget h4 { font: 600 .72rem var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
-.widget .cap { font: 500 .74rem var(--mono); color: var(--muted); margin-top: 4px !important; }
-.widget .res { font-size: .92rem; min-height: 2.8em; }
-.widget .big { font: 600 1.2rem var(--mono); margin-right: 6px; }
-.widget .tagline { font: 500 .74rem var(--mono); color: var(--muted); white-space: nowrap; }
-.fields { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.field { display: inline-flex; align-items: center; gap: 4px; font: 500 .82rem var(--mono); }
-.widget input:not([type]), .widget input[type="number"], .widget select { font: 600 .9rem var(--mono); background: var(--surface); border: 1.5px solid var(--ink); border-radius: 4px; padding: 5px 7px; }
-.widget input.hex { width: 3.2em; text-transform: uppercase; }
-.widget input.hex.w4 { width: 4.6em; }
-.widget input[type="number"] { width: 4.6em; }
-.widget input[type="range"] { width: 100%; accent-color: var(--accent); }
-.widget button:not(.bit):not(.link):not(.row) { font: 600 .78rem var(--mono); background: var(--surface); border: 1.5px solid var(--ink); border-radius: 4px; padding: 6px 10px; }
-.widget button:not(.bit):not(.link):not(.row):hover { background: var(--ink); color: var(--surface); }
-.widget .key[aria-pressed="true"] { background: var(--accent) !important; border-color: var(--accent) !important; color: var(--on-accent) !important; }
-.keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.presets button { font-weight: 500 !important; }
-.check { display: inline-flex; align-items: center; gap: 8px; font: 600 .84rem var(--mono); }
-.check input { accent-color: var(--accent); width: 1.1em; height: 1.1em; }
-button.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; font: inherit; }
-button.cta { border: 0; background: var(--accent); color: var(--on-accent); font: 600 .84rem var(--mono); padding: 9px 14px; border-radius: 4px; }
-
-/* Bande de bits : chaque bit est un pixel d'écran LCD. */
-.strip { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 3px; margin: 12px 0; }
-.cell { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; }
-.cell .idx { font: 500 .62rem var(--mono); color: var(--muted); text-align: center; }
-.cell .bit { display: grid; place-items: center; aspect-ratio: 1; max-height: 44px; width: 100%; padding: 0; border: 0; border-radius: 3px; background: var(--lcd0); color: var(--lcd2); font: 600 clamp(.7rem, 2.6vw, 1rem) var(--mono); }
-.cell .bit.on { background: var(--lcd3); color: var(--lcd0); }
-.cell button.bit { box-shadow: 0 0 0 1.5px var(--ink); }
-.cell button.bit:hover { box-shadow: 0 0 0 2.5px var(--accent); }
-.cell .lab { font: 500 .6rem/1.15 var(--mono); text-align: center; color: var(--muted); overflow-wrap: anywhere; min-height: 1.15em; }
-.cell.g1 .lab { color: var(--g1); } .cell.g2 .lab { color: var(--g2); } .cell.g3 .lab { color: var(--g3); } .cell.g4 .lab { color: var(--g4); }
-.cell.g1 .idx { box-shadow: inset 0 -2px var(--g1); } .cell.g2 .idx { box-shadow: inset 0 -2px var(--g2); }
-.cell.g3 .idx { box-shadow: inset 0 -2px var(--g3); } .cell.g4 .idx { box-shadow: inset 0 -2px var(--g4); }
-.cell.sel .bit { outline: 2.5px solid var(--accent); outline-offset: 1px; }
-
-.px { display: grid; place-items: center; aspect-ratio: 1; border-radius: 2px; font: 600 .8rem var(--mono); }
-.px b { font-weight: 600; }
-.px.s0 { background: var(--lcd0); color: var(--lcd3); } .px.s1 { background: var(--lcd1); color: var(--lcd3); }
-.px.s2 { background: var(--lcd2); color: var(--lcd0); } .px.s3 { background: var(--lcd3); color: var(--lcd0); }
-.px.tr { border: 1px dashed var(--line); }
-.pxrow { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 3px; }
-.pxrow .px { max-height: 44px; width: 100%; }
-.shades { display: grid; grid-template-columns: repeat(4, 56px); gap: 4px; margin: 16px 0; }
-.swatches { display: flex; flex-wrap: wrap; gap: 6px 16px; font: 500 .76rem var(--mono); }
-.sw { display: inline-flex; align-items: center; gap: 6px; }
-.sw .px { width: 18px; }
-.oam { display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: center; }
-.sprite { display: grid; grid-template-columns: repeat(8, 13px); gap: 1px; }
-.oam .strip { margin: 0; }
-.vals { display: flex; flex-wrap: wrap; gap: 4px 16px; font: 500 .8rem var(--mono); color: var(--muted); }
-.vals b { color: var(--ink); }
-
-.kvs { margin: 14px 0; border-top: 1px solid var(--line); }
-.kv { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); gap: 0 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
-.kv span { grid-row: 1 / span 2; font: 500 .8rem var(--mono); color: var(--muted); padding-top: 2px; }
-.kv b { font-weight: 600; }
-.kv i { font-style: normal; font-size: .86rem; color: var(--muted); }
-.bar-fig, #panel-body .bar { position: static; height: auto; transform: none; background: none; display: flex; gap: 3px; margin: 14px 0; }
-#panel-body .bar span { min-width: 0; padding: 8px; border-radius: 3px; color: var(--on-g); font: 500 .72rem/1.3 var(--mono); overflow-wrap: anywhere; }
-#panel-body .bar b { display: block; font-weight: 600; }
-.b1 { background: var(--g2); } .b2 { background: var(--g4); } .b3 { background: var(--g3); }
-.regs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 14px 0; }
-.regs span { display: flex; justify-content: space-between; align-items: baseline; padding: 7px 9px; background: var(--lcd3); color: var(--lcd0); border-radius: 3px; font: 600 .95rem var(--mono); }
-.regs i { font-style: normal; font-size: .72rem; color: var(--lcd1); }
-.regs .wide { grid-column: span 2; }
-.memmap { display: grid; gap: 2px; }
-.memmap .row { display: grid; grid-template-columns: 6.6rem minmax(0, 1fr); gap: 10px; align-items: baseline; text-align: left; border: 0; border-radius: 3px; padding: 4px 8px; background: var(--surface); font-size: .84rem; }
-.memmap .row code { font-weight: 600; font-size: .78rem; }
-.memmap .row:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
-.memmap .row.on { background: var(--accent); color: var(--on-accent); }
-
-/* ── Liste complète ── */
-.index { background: var(--surface); border-top: 1.5px solid var(--ink); }
-.wrap { max-width: 1120px; margin: 0 auto; padding: 72px var(--gutter-r) 64px var(--gutter-l); }
-.index h2 { font: italic 800 clamp(1.8rem, 3.4vw, 2.6rem)/1.05 var(--display); letter-spacing: -.02em; margin: 0 0 12px; text-wrap: balance; }
-.index .intro { max-width: 40rem; color: var(--muted); margin: 0 0 28px; }
-.facts { display: flex; flex-wrap: wrap; gap: 10px 36px; margin: 0 0 40px; padding: 16px 0; border-block: 1px solid var(--line); }
-.facts div { display: flex; align-items: baseline; gap: 8px; }
-.facts dt { order: 2; font: 500 .8rem var(--mono); color: var(--muted); }
-.facts dd { margin: 0; font: 600 1.25rem var(--mono); font-variant-numeric: tabular-nums; }
-.group { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 12px 24px; padding: 22px 0; border-top: 1px solid var(--line); }
-.group h3 { font: 600 .78rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 4px 0 0; }
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
-.card { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 6px; background: var(--bg); }
-.card:hover { border-color: var(--ink); }
-.card b { font: 800 1.02rem var(--display); }
-.card span { font-size: .88rem; color: var(--muted); flex: 1; }
-.card code { font-size: .72rem; color: var(--muted); overflow-wrap: anywhere; }
-.colophon { margin: 36px 0 0; font-size: .88rem; color: var(--muted); max-width: 46rem; }
-.colophon a { color: var(--accent); }
-@media (max-width: 640px) { .group { grid-template-columns: 1fr; } }
-</style>
+<meta name="claude:search" content="Documentation technique interactive de la Game Boy DMG-01 : un modèle 3D aux cotes réelles se démonte au fil du défilement, du boîtier à la carte mère, puis à la puce et à ses bascules. L'écran, les bus et les registres sont calculés en direct par un émulateur Rust compilé en WebAssembly. On peut jouer, ralentir l'horloge, avancer d'une instruction ou charger une ROM. Page sobre, en français, de style manuel de service.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="css/polices.css">
+<link rel="stylesheet" href="css/site.css">
 </head>
 <body>
 
-<header class="topbar">
-  <a class="mark" href="#">RetroEmu<small>Game Boy · Rust</small></a>
-  <ol id="stages" aria-label="Étapes"></ol>
+<header class="barre">
+  <nav aria-label="Sections">
+    <a href="#console">Console</a>
+    <a href="#nomenclature">Vue éclatée</a>
+    <a href="#affichage">Affichage</a>
+    <a href="#carte">Carte mère</a>
+    <a href="#cartouche">Cartouche</a>
+    <a href="#puce">Puce</a>
+    <a href="#emulateur">Émulateur</a>
+    <a href="#ecarts">Écarts</a>
+    <a href="#fiches">Fiches</a>
+    <a href="#sources">Sources</a>
+  </nav>
+  <form class="horloge" id="horloge">
+    <fieldset>
+      <legend>Horloge</legend>
+      <label><input type="radio" name="allure" id="allure-reel" value="reel" checked><span>4,19 MHz</span></label>
+      <label><input type="radio" name="allure" id="allure-image" value="image"><span>1 image/s</span></label>
+      <label><input type="radio" name="allure" id="allure-ligne" value="ligne"><span>1 ligne/s</span></label>
+      <label><input type="radio" name="allure" id="allure-pas" value="pas"><span>Arrêt</span></label>
+    </fieldset>
+    <button type="button" id="instr" aria-label="+1 instr. : exécuter une instruction">+1 instr.</button>
+  </form>
 </header>
 
-<main id="track" class="track">
-  <div class="stage">
-    <canvas id="scene" aria-label="Vue 3D d'une Game Boy éclatée"></canvas>
-    <div id="hotspots"></div>
-    <div class="caption" id="caption">
-      <p class="kicker" id="cap-kicker">RetroEmu · émulateur Game Boy en Rust</p>
-      <h1 id="cap-title">Une Game Boy démontée, bit par bit</h1>
-      <p class="text" id="cap-text">Fais défiler pour ouvrir la console. Chaque pièce mène au module Rust qui la remplace dans l’émulateur.</p>
+<main>
+<div class="scene" id="scene">
+  <div class="vitrine" id="vitrine">
+    <canvas id="toile" tabindex="0" role="application" aria-label="Modèle 3D de la Game Boy. Glisser pour tourner. Les touches du modèle et du clavier commandent la console."></canvas>
+    <canvas id="traits" aria-hidden="true"></canvas>
+    <div class="attente" id="attente" role="status"><span>Chargement du modèle</span><i></i></div>
+    <div class="zoom" id="zoom" hidden>
+      <button type="button" id="zoom-moins" aria-label="Réduire">−</button><button type="button" id="zoom-plus" aria-label="Agrandir">+</button>
     </div>
-    <div class="hint" id="hint">Défiler</div>
-    <div class="bar" id="bar"></div>
+    <div class="echelle" id="echelle" hidden><div><span></span><i></i></div><span></span></div>
+    <div class="bulle" id="bulle" hidden></div>
   </div>
-  <div class="fallback">
-    <p class="kicker">RetroEmu · émulateur Game Boy en Rust</p>
-    <h1>Une Game Boy démontée, bit par bit</h1>
-    <p>La vue 3D n'a pas pu démarrer dans ce navigateur. Toutes les fiches restent accessibles dans la liste ci-dessous.</p>
-  </div>
-</main>
 
-<section class="index" id="liste">
-  <div class="wrap">
-    <h2>Toutes les pièces, et le code qui les remplace</h2>
-    <p class="intro">RetroEmu est un émulateur Game Boy écrit en Rust avec SDL2. Chaque fiche part du matériel, descend jusqu'aux bits, et montre le code correspondant.</p>
-    <dl class="facts">
-      <div><dt>lignes de Rust, tests compris</dt><dd>5 776</dd></div>
-      <div><dt>tests unitaires</dt><dd>184</dd></div>
-      <div><dt>instructions décodées</dt><dd>245 + 256</dd></div>
-      <div><dt>T-cycles par image</dt><dd>70 224</dd></div>
-    </dl>
-    <div id="index-list"></div>
-    <p class="colophon">Autour de la console, RetroEmu ajoute un debugger pas à pas (registres, prochaine instruction, points d'arrêt, exécution d'une image), un sélecteur de ROM et les commandes charger, jouer, pause. Référence matérielle : <a href="https://gbdev.io/pandocs/">Pan Docs</a>. Le modèle 3D est une reconstitution simplifiée, pas un relevé exact du circuit.</p>
+  <section class="pas" id="console" data-vue="console">
+    <div class="texte">
+      <h1>Game Boy DMG-01</h1>
+      <p class="chapo">Modèle coté de la console de 1989, du boîtier aux bascules du processeur. L'image à l'écran, l'état des bus et les bits allumés sont calculés en direct par RetroEmu, un émulateur écrit en Rust et exécuté dans cette page.</p>
+      <table class="liste">
+        <tbody>
+          <tr><th scope="row">Processeur</th><td>Sharp DMG-CPU B, cœur SM83 à 4,194304 MHz</td></tr>
+          <tr><th scope="row">Mémoire</th><td>WRAM 8 Kio, VRAM 8 Kio</td></tr>
+          <tr><th scope="row">Écran</th><td>STN, 160 × 144 pixels, 4 teintes, 59,73 images/s</td></tr>
+          <tr><th scope="row">Boîtier</th><td>90 × 148 × 32 mm</td></tr>
+          <tr><th scope="row">Alimentation</th><td>6 V, quatre piles LR6</td></tr>
+        </tbody>
+      </table>
+      <p class="note">Les touches du modèle sont actives. Au clavier, après un clic sur la console : flèches, <kbd>X</kbd> pour A, <kbd>Z</kbd> pour B, <kbd>Entrée</kbd> pour Start, <kbd>Retour arrière</kbd> pour Select.</p>
+      <div class="actions">
+        <span class="bouton fichier">Charger une ROM<input type="file" id="fichier-rom" accept=".gb,.gbc,application/octet-stream" aria-label="Charger une ROM Game Boy"></span>
+        <button type="button" id="mire">Relancer la mire</button>
+      </div>
+      <p class="note" id="cartouche-inseree" role="status">Cartouche insérée : MIRE 01, programme de mesure écrit pour cette page.</p>
+    </div>
+  </section>
+
+  <section class="pas" id="commandes" data-vue="commandes">
+    <div class="texte">
+      <h2>Huit boutons, six lignes</h2>
+      <p>Les boutons ferment une matrice de deux rangées sur quatre colonnes. Le programme met P14 à 0 pour lire la croix, P15 à 0 pour lire A, B, Select et Start. Il relit ensuite P10 à P13 : une ligne à 0 signale un bouton enfoncé.</p>
+      <figure>
+        <table class="matrice" id="matrice">
+          <thead><tr><td></td><th>P13</th><th>P12</th><th>P11</th><th>P10</th><th>P1 lu</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">P14 = 0</th><td data-b="3">Bas</td><td data-b="2">Haut</td><td data-b="1">Gauche</td><td data-b="0">Droite</td><td>EF</td></tr>
+            <tr><th scope="row">P15 = 0</th><td data-b="7">Start</td><td data-b="6">Select</td><td data-b="5">B</td><td data-b="4">A</td><td>DF</td></tr>
+          </tbody>
+        </table>
+        <figcaption>Les six lignes forment le registre P1, en FF00. Un appui demande aussi l'interruption Joypad (bit 4 de IF).</figcaption>
+      </figure>
+      <p class="note">Cotes en millimètres. L'axe des boutons A et B est incliné de 25°, dans le prolongement du pouce.</p>
+    </div>
+  </section>
+
+  <section class="pas" id="nomenclature" data-vue="nomenclature">
+    <div class="texte">
+      <h2>Nomenclature</h2>
+      <p>Pièces écartées le long de l'axe de vissage. Boîtier et cartes aux cotes d'une DMG-01 à carte DMG-CPU-06, relevées sur scans et photographies.</p>
+      <table class="pieces" id="pieces">
+        <thead><tr><th>N°</th><th>Pièce</th><th>Détail</th></tr></thead>
+        <tbody>
+          <tr data-n="1"><td class="m">1</td><td>Vitre</td><td>sérigraphiée au dos</td></tr>
+          <tr data-n="2"><td class="m">2</td><td>Coque avant</td><td>ABS, 90 × 148 mm</td></tr>
+          <tr data-n="3"><td class="m">3</td><td>Croix directionnelle</td><td>quatre contacts</td></tr>
+          <tr data-n="4"><td class="m">4</td><td>Boutons A et B</td><td>un contact chacun</td></tr>
+          <tr data-n="5"><td class="m">5</td><td>Membranes</td><td>élastomère, pastilles conductrices</td></tr>
+          <tr data-n="6"><td class="m">6</td><td>Carte écran</td><td>DMG-LCD-06, afficheur STN</td></tr>
+          <tr data-n="7"><td class="m">7</td><td>Haut-parleur</td><td>8 Ω</td></tr>
+          <tr data-n="8"><td class="m">8</td><td>Carte casque</td><td>prise stéréo 3,5 mm</td></tr>
+          <tr data-n="9"><td class="m">9</td><td>Carte mère</td><td>DMG-CPU-06, deux faces</td></tr>
+          <tr data-n="10"><td class="m">10</td><td>Convertisseur</td><td>6 V vers logique et afficheur</td></tr>
+          <tr data-n="11"><td class="m">11</td><td>Coque arrière</td><td>ABS</td></tr>
+          <tr data-n="12"><td class="m">12</td><td>Piles</td><td>4 × LR6</td></tr>
+          <tr data-n="13"><td class="m">13</td><td>Cartouche, dos</td><td>demi-coque côté console</td></tr>
+          <tr data-n="14"><td class="m">14</td><td>Circuit de cartouche</td><td>ROM, MBC1, RAM, pile</td></tr>
+          <tr data-n="15"><td class="m">15</td><td>Cartouche, face</td><td>demi-coque et étiquette</td></tr>
+          <tr data-n="16"><td class="m">16</td><td>Trappe à piles</td><td>ABS</td></tr>
+          <tr data-n="17"><td class="m">17</td><td>Vis</td><td>six</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="pas" id="affichage" data-vue="affichage">
+    <div class="texte">
+      <h2>Une ligne toutes les 108,7 µs</h2>
+      <p>L'afficheur n'a pas de mémoire d'image. Pendant le mode 3 de chaque ligne, la PPU lui envoie 160 pixels de 2 bits sur LD0 et LD1, cadencés par CP. Le signal S marque le début de l'image.</p>
+      <p>Une image dure 154 lignes de 456 dots, dont 144 visibles : <span class="nb">70 224 T-cycles</span>, soit 59,73 images par seconde. Le tracé se suit à l'œil sur la dalle à <button type="button" class="lien" data-allure="image">1 image/s</button> ou à <button type="button" class="lien" data-allure="ligne">1 ligne/s</button>.</p>
+      <figure>
+        <canvas id="trame" role="img" aria-label="Carte des 456 dots et 154 lignes d'une image, avec la position courante de la PPU"></canvas>
+        <div class="vals" id="trame-vals"><span><i>LY</i> <b>000</b></span><span><i>dot</i> <b>000</b></span><span><i>mode</i> <b>2</b></span><span><i>SCX</i> <b>00</b></span><span><i>LYC</i> <b>00</b></span></div>
+        <figcaption>Position de la PPU dans l'image, affichée au ralenti. Mode 2 : lecture de l'OAM. Mode 3 : tracé. Mode 0 : HBlank. Mode 1 : VBlank.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="pas" id="carte" data-vue="carte">
+    <div class="texte">
+      <h2>Deux bus indépendants</h2>
+      <p>Le bus externe (A0–A15, D0–D7) relie U1 à la WRAM U3 et à la cartouche. Le bus vidéo (MA0–MA12, MD0–MD7) ne dessert que la VRAM U2 : la PPU y lit ses tuiles pendant que le CPU exécute le programme.</p>
+      <p>Une piste éclairée porte un 1. À pleine vitesse, l'intensité donne la part du temps passée à 1 ; au ralenti, la valeur exacte du dernier accès. Le bus vidéo n'indique que son activité.</p>
+      <figure>
+        <canvas id="chronogramme" role="img" aria-label="Relevé des derniers accès du CPU : adresse, donnée et signaux de commande"></canvas>
+        <figcaption>Derniers accès au bus externe, du plus ancien au plus récent. Un accès dure <span class="nb">un M-cycle</span>, 954 ns. Les accès internes à la puce n'apparaissent pas ; la date des fronts dans le cycle est indicative.</figcaption>
+      </figure>
+      <table>
+        <thead><tr><th>Repère</th><th>Composant</th><th>Fonction</th></tr></thead>
+        <tbody>
+          <tr><td class="m">U1</td><td>Sharp DMG-CPU B</td><td>CPU, PPU, son, timer, ports</td></tr>
+          <tr><td class="m">U2</td><td>Sharp LH5264</td><td>VRAM, 8 Kio, bus vidéo</td></tr>
+          <tr><td class="m">U3</td><td>Sharp LH5264</td><td>WRAM, 8 Kio, bus externe</td></tr>
+          <tr><td class="m">U4</td><td>Sharp IR3R40</td><td>amplificateur audio</td></tr>
+          <tr><td class="m">X1</td><td>4,194304 MHz</td><td>quartz, entre CK1 et CK2</td></tr>
+          <tr><td class="m">P1</td><td>32 contacts</td><td>connecteur de cartouche</td></tr>
+        </tbody>
+      </table>
+      <p class="note">Survoler une piste donne le nom de son signal. Tracé du cuivre relevé sur une carte réelle.</p>
+    </div>
+  </section>
+
+  <section class="pas" id="cartouche" data-vue="cartouche">
+    <div class="texte">
+      <h2>Changer de banque en écrivant dans la ROM</h2>
+      <p>Le CPU ne voit que 32 Kio de ROM. Le contrôleur MBC1 pilote les lignes d'adresse hautes de la mémoire : la banque 0 reste en <span class="nb">0000–3FFF</span>, la banque choisie apparaît en <span class="nb">4000–7FFF</span>.</p>
+      <p>Une ROM ignore les écritures, le MBC1 les intercepte. Écrire 2 entre 2000 et 3FFF sélectionne la banque 2. La mire change de banque à chaque image pour lire ses tables de position.</p>
+      <figure>
+        <div class="banques" id="banques"><div data-k="0">Banque 0<small><span class="nb">0000–3FFF</span></small></div></div>
+        <div class="vals" id="banques-vals"><span><i>banque visible en 4000</i> <b>1</b></span><span><i>RAM</i> <b>fermée</b></span></div>
+        <figcaption>État du contrôleur de la cartouche insérée. La RAM de 8 Kio est maintenue par une pile CR1616 quand la console est éteinte.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="pas nuit" id="boitier" data-vue="boitier">
+    <div class="texte">
+      <h2>DMG-CPU B, 80 broches</h2>
+      <p>Presque toute la console tient dans ce circuit : CPU, PPU, son, timer, ports et trois petites mémoires. Le boîtier est ouvert. Au centre, la puce mesure 6,7 × 6,0 mm.</p>
+      <table>
+        <thead><tr><th>Groupe</th><th>Broches</th><th class="n">Nombre</th></tr></thead>
+        <tbody>
+          <tr><td>Bus externe</td><td class="m">A0–A15, D0–D7, /RD, /WR, /CS, PHI</td><td class="n">28</td></tr>
+          <tr><td>Bus vidéo</td><td class="m">MA0–MA12, MD0–MD7, /MCS, /MRD, /MWR</td><td class="n">24</td></tr>
+          <tr><td>Afficheur</td><td class="m">LD0, LD1, CP, CPL, CPG, ST, FR, S</td><td class="n">8</td></tr>
+          <tr><td>Manette</td><td class="m">P10–P15</td><td class="n">6</td></tr>
+          <tr><td>Audio</td><td class="m">SO1, SO2, VIN</td><td class="n">3</td></tr>
+          <tr><td>Port série</td><td class="m">SCK, SIN, SOUT</td><td class="n">3</td></tr>
+          <tr><td>Service</td><td class="m">CK1, CK2, /RES, T1, T2, VDD, GND ×2</td><td class="n">8</td></tr>
+        </tbody>
+      </table>
+      <p class="note">Vue côté composants, broche 1 en bas à gauche. Grille de connexion et fils d'or : disposition indicative. Contour de la puce et plots : relevés.</p>
+    </div>
+  </section>
+
+  <section class="pas nuit" id="puce" data-vue="puce">
+    <div class="texte">
+      <h2>4 731 cellules sur 40 mm²</h2>
+      <p>Plan relevé sur photographies de la puce par Furrtek et M. Singer. Chaque rectangle est une cellule logique à sa place, chaque trait une liaison. Leur longueur cumulée atteint 3,9 m.</p>
+      <p>En vert, un 1. RetroEmu connaît l'état de 256 bascules, de la HRAM, de l'OAM et du bus interne. Les autres cellules restent éteintes.</p>
+      <table class="blocs" id="blocs">
+        <thead><tr><th>Bloc</th><th class="n">Cellules</th><th class="n">Surface</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="note">Cliquer sur un bloc l'isole. Glisser déplace la vue, survoler identifie la cellule. Largeur des traits conventionnelle ; ordre des bits de HRAM et d'OAM schématique.</p>
+    </div>
+  </section>
+
+  <section class="pas nuit" id="bascule" data-vue="bascule">
+    <div class="texte">
+      <h2>Un registre, huit bascules</h2>
+      <p>La vue se place sur les cellules du registre choisi. Chacune garde un bit, relu dans l'émulateur à chaque image.</p>
+      <p><label for="registre" class="note">Registre</label><br>
+        <select id="registre">
+          <optgroup label="Timer"><option value="TIMA" selected>TIMA, compteur, FF05</option><option value="TMA">TMA, recharge, FF06</option><option value="DIV16">Compteur interne, octet haut en FF04</option></optgroup>
+          <optgroup label="CPU"><option value="A">A, accumulateur</option><option value="F">F, drapeaux</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="E">E</option><option value="H">H</option><option value="L">L</option><option value="SP">SP, pointeur de pile</option><option value="PC">PC, compteur de programme</option></optgroup>
+          <optgroup label="Interruptions"><option value="IF">IF, demandes, FF0F</option><option value="IE">IE, autorisations, FFFF</option></optgroup>
+          <optgroup label="PPU"><option value="LCDC">LCDC, commandes, FF40</option><option value="LY">LY, ligne en cours, FF44</option><option value="LYC">LYC, ligne comparée, FF45</option><option value="LX">Compteur de M-cycles dans la ligne</option><option value="SCX">SCX, défilement, FF43</option><option value="SCY">SCY, défilement, FF42</option><option value="BGP">BGP, palette du fond, FF47</option></optgroup>
+          <optgroup label="Port série"><option value="SB">SB, octet échangé, FF01</option></optgroup>
+        </select>
+      </p>
+      <figure>
+        <div class="bits8" id="bits8"></div>
+        <div class="cellule" id="cellule"></div>
+        <figcaption id="cellule-note"></figcaption>
+      </figure>
+    </div>
+  </section>
+</div>
+
+<section class="bande" id="emulateur">
+  <div class="tete">
+    <h2>RetroEmu, un module par bloc</h2>
+    <div class="texte2">
+      <p>Le programme suit le découpage de la puce. Le CPU exécute une instruction et rend sa durée en <span class="nb">T-cycles</span>. Le bus fait avancer la PPU et le timer d'autant, puis range leurs demandes d'interruption dans IF.</p>
+      <p>Cette page exécute le code source de la version de bureau : <span data-lignes="src/lib.rs src/gameboy.rs src/bus.rs src/cpu.rs src/cpu/*.rs src/ppu.rs src/timer.rs src/joypad.rs src/cartridge.rs src/mbc.rs">2 581</span> lignes de Rust, compilées ici en WebAssembly. Seule l'interface change.</p>
+      <p class="vals" id="cout"><span><i>calcul d'une image</i> <b>— ms</b></span><span><i>durée réelle</i> <b>16,74 ms</b></span><span><i>charge</i> <b>— %</b></span></p>
+    </div>
+  </div>
+  <div class="banc">
+    <figure class="l7">
+      <h3>Modules</h3>
+      <table class="modules">
+        <thead><tr><th>Bloc</th><th>Source</th><th>Adresses et registres</th><th class="n">Lignes</th></tr></thead>
+        <tbody>
+          <tr><td>CPU SM83</td><td class="m">src/cpu.rs, src/cpu/</td><td>A à L, SP, PC, IME</td><td class="n" data-lignes="src/cpu.rs src/cpu/*.rs">1 110</td></tr>
+          <tr><td>PPU, VRAM, OAM</td><td class="m">src/ppu.rs</td><td><span class="nb">8000–9FFF</span>, <span class="nb">FE00–FE9F</span>, <span class="nb">FF40–FF4B</span></td><td class="n" data-lignes="src/ppu.rs">451</td></tr>
+          <tr><td>Contrôleurs de banques</td><td class="m">src/mbc.rs</td><td><span class="nb">0000–7FFF</span>, <span class="nb">A000–BFFF</span></td><td class="n" data-lignes="src/mbc.rs">329</td></tr>
+          <tr><td>Cartouche</td><td class="m">src/cartridge.rs</td><td>en-tête, <span class="nb">0100–014F</span></td><td class="n" data-lignes="src/cartridge.rs">207</td></tr>
+          <tr><td>Bus, WRAM, HRAM, port série</td><td class="m">src/bus.rs</td><td><span class="nb">C000–FDFF</span>, <span class="nb">FF01–FF02</span>, FF0F, FF46, <span class="nb">FF80–FFFF</span></td><td class="n" data-lignes="src/bus.rs">200</td></tr>
+          <tr><td>Console</td><td class="m">src/gameboy.rs, src/lib.rs</td><td>boucle d'une image, <span class="nb">70 224 T-cycles</span></td><td class="n" data-lignes="src/gameboy.rs src/lib.rs">108</td></tr>
+          <tr><td>Timer</td><td class="m">src/timer.rs</td><td><span class="nb">FF04–FF07</span></td><td class="n" data-lignes="src/timer.rs">104</td></tr>
+          <tr><td>Manette</td><td class="m">src/joypad.rs</td><td>FF00</td><td class="n" data-lignes="src/joypad.rs">72</td></tr>
+        </tbody>
+      </table>
+      <figcaption>Lignes comptées sans les tests. Les blocs ne se connaissent pas entre eux : le bus leur transmet les accès et le temps.</figcaption>
+    </figure>
+
+    <figure class="l5" id="etat-cpu">
+      <h3>État du CPU</h3>
+      <div class="regs" id="regs"></div>
+      <div class="prog" id="prog" role="group" aria-label="Instructions à partir de PC"></div>
+      <figcaption>Ligne pleine : instruction à exécuter. Les suivantes sont désassemblées dans l'ordre de la mémoire.</figcaption>
+    </figure>
+
+    <figure class="l12" id="espace">
+      <h3>Espace d'adressage</h3>
+      <div class="cartes">
+        <div class="axe" id="axe"></div>
+        <div><p>Programme lu</p><canvas width="256" height="256" data-g="0" role="img" aria-label="Octets de programme lus par le CPU, sur 64 Kio"></canvas></div>
+        <div><p>Données lues</p><canvas width="256" height="256" data-g="1" role="img" aria-label="Données lues par le CPU, sur 64 Kio"></canvas></div>
+        <div><p>Données écrites</p><canvas width="256" height="256" data-g="2" role="img" aria-label="Données écrites par le CPU, sur 64 Kio"></canvas></div>
+      </div>
+      <figcaption>64 Kio, un point par octet, une ligne par page de 256 octets. Un point s'éteint environ une seconde après le dernier accès.</figcaption>
+    </figure>
+
+    <figure class="l12" id="jeu">
+      <h3>Jeu d'instructions</h3>
+      <div class="opcodes">
+        <div><p>Premier octet : 245 codes valides, 11 vides</p><canvas id="ops-base" role="img" aria-label="Fréquence d'exécution des 256 premiers octets d'instruction"></canvas></div>
+        <div><p>Après le préfixe CB : 256 instructions</p><canvas id="ops-cb" role="img" aria-label="Fréquence d'exécution des 256 instructions à préfixe CB"></canvas></div>
+        <div class="tete-ops">
+          <p>Les plus exécutées</p>
+          <table id="ops-liste"><thead><tr><th>Octet</th><th>Instruction</th><th class="n">Par image</th></tr></thead><tbody></tbody></table>
+          <div class="rampe" aria-hidden="true"><span>1</span><i></i><span>1 000 par image</span></div>
+        </div>
+      </div>
+      <figcaption>Colonne : quartet bas de l'octet. Ligne : quartet haut. Échelle logarithmique. Survoler une case donne l'instruction.</figcaption>
+    </figure>
+
+    <figure class="l12" id="video">
+      <h3>Mémoire vidéo</h3>
+      <div class="vram">
+        <div><p>Tuiles, <span class="nb">8000–97FF</span></p><canvas id="tuiles" width="128" height="192" role="img" aria-label="Les 384 tuiles de la VRAM, 16 par ligne"></canvas></div>
+        <div><p id="carte-0-nom">Carte <span class="nb">9800–9BFF</span></p><canvas id="carte-0" width="256" height="256" role="img" aria-label="Première carte de tuiles, 256 × 256 pixels, et partie affichée"></canvas></div>
+        <div><p id="carte-1-nom">Carte <span class="nb">9C00–9FFF</span></p><canvas id="carte-1" width="256" height="256" role="img" aria-label="Seconde carte de tuiles, 256 × 256 pixels, et partie affichée"></canvas></div>
+        <div><p>Registres de la PPU</p><table id="ppu-regs"><tbody></tbody></table></div>
+      </div>
+      <figcaption>Les 8 Kio de U2, décodés à chaque image. Un trait épais sépare les blocs de 128 tuiles. Les cadres montrent les parties envoyées à l'écran : le fond, placé par SCX et SCY, et la window, dont WX et WY règlent la taille.</figcaption>
+    </figure>
   </div>
 </section>
 
-<aside class="panel" id="panel" aria-label="Fiche du composant" hidden>
-  <header class="panel-head">
-    <p class="kicker" id="panel-kicker"></p>
-    <h2 id="panel-title"></h2>
-    <button type="button" id="panel-close" aria-label="Fermer la fiche">✕</button>
-    <dl id="panel-meta"></dl>
-  </header>
-  <div id="panel-body"></div>
-  <footer class="panel-foot">
-    <button type="button" id="panel-prev"></button>
-    <button type="button" id="panel-next"></button>
-  </footer>
-</aside>
+<section class="bande" id="ecarts">
+  <div class="tete">
+    <h2>Écarts avec le matériel</h2>
+    <div class="texte2">
+      <p>RetroEmu ne reproduit pas tout le circuit. Simplifications connues, avec leur effet. Le comportement du matériel est celui décrit par Pan Docs.</p>
+    </div>
+  </div>
+  <table class="ecarts">
+    <thead><tr><th>Fonction</th><th>DMG-01</th><th>RetroEmu</th><th>Effet</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Son</th><td data-l="DMG-01">Quatre canaux, <span class="nb">FF10–FF3F</span></td><td data-l="RetroEmu">Non émulé : lecture FF, écriture sans effet</td><td data-l="Effet">Console muette</td></tr>
+      <tr><th scope="row">Accès mémoire</th><td data-l="DMG-01">Un accès par <span class="nb">M-cycle</span>, à une date précise</td><td data-l="RetroEmu">Tous les accès d'une instruction précèdent l'avance des autres blocs</td><td data-l="Effet">Précision d'une instruction, soit 4 à <span class="nb">24 T-cycles</span></td></tr>
+      <tr><th scope="row">Mode 3</th><td data-l="DMG-01">172 à 289 dots, selon SCX, la window et les objets</td><td data-l="RetroEmu">Toujours 172 dots</td><td data-l="Effet">Début du HBlank approché</td></tr>
+      <tr><th scope="row">Tracé</th><td data-l="DMG-01">Pixel par pixel, à travers deux files</td><td data-l="RetroEmu">Ligne entière, à la fin du mode 3</td><td data-l="Effet">Un registre modifié en cours de ligne agit sur toute la ligne</td></tr>
+      <tr><th scope="row">DMA de l'OAM</th><td data-l="DMG-01"><span class="nb">640 T-cycles</span>, CPU limité à la HRAM</td><td data-l="RetroEmu">Copie immédiate</td><td data-l="Effet">Le CPU garde l'accès au bus</td></tr>
+      <tr><th scope="row">Recharge du timer</th><td data-l="DMG-01">TIMA vaut 00 pendant <span class="nb">4 T-cycles</span>, puis reçoit TMA</td><td data-l="RetroEmu">TMA chargé aussitôt</td><td data-l="Effet">Interruption en avance de <span class="nb">4 T-cycles</span></td></tr>
+      <tr><th scope="row">Port série</th><td data-l="DMG-01">Huit bits en <span class="nb">4 096 T-cycles</span></td><td data-l="RetroEmu">Transfert immédiat, FF reçu</td><td data-l="Effet">Pas de liaison entre deux consoles</td></tr>
+      <tr><th scope="row">Démarrage</th><td data-l="DMG-01">ROM de 256 octets dans la puce</td><td data-l="RetroEmu">Non exécutée, registres à leur valeur finale</td><td data-l="Effet">Pas de logo au démarrage</td></tr>
+      <tr><th scope="row">Cartouches</th><td data-l="DMG-01">MBC1, MBC2, MBC3, MBC5, MBC6, MBC7 et variantes</td><td data-l="RetroEmu">ROM seule, MBC1, MBC2, MBC5</td><td data-l="Effet">Les autres types sont refusés au chargement</td></tr>
+      <tr><th scope="row">Game Boy Color</th><td data-l="DMG-01">Hors du DMG-01</td><td data-l="RetroEmu">Non émulée</td><td data-l="Effet">Les jeux compatibles s'affichent en quatre teintes</td></tr>
+    </tbody>
+  </table>
+</section>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="content.js"></script>
-<script src="scene.js"></script>
-<script src="app.js"></script>
+<section class="bande" id="fiches">
+  <div class="tete">
+    <h2>Fiches techniques</h2>
+    <div class="texte2">
+      <p>Vingt fonctions de la console : rôle, registres avec leur valeur en direct, et code correspondant dans RetroEmu.</p>
+      <div class="actions"><button type="button" id="tout-ouvrir" aria-pressed="false">Tout ouvrir</button></div>
+    </div>
+  </div>
+  <div class="fiches">
+
+    <details id="joypad">
+      <summary><b>Manette</b><span>Huit boutons, un registre</span><span class="m">FF00</span><span class="m">src/joypad.rs</span></summary>
+      <div class="fiche">
+        <div>
+          <p>Les huit boutons forment deux rangées de quatre contacts. Le programme choisit une rangée avec les bits 4 et 5 de P1, puis lit les bits 3 à 0. Toutes les lignes sont actives à 0.</p>
+          <table class="bits" data-reg="P1">
+            <caption>P1, FF00 = <code data-v="P1"></code></caption>
+            <tbody>
+              <tr><th scope="row">7–6</th><td>Absents, lus à 1</td></tr>
+              <tr><th scope="row">5</th><td>P15, sélection de A, B, Select et Start</td></tr>
+              <tr><th scope="row">4</th><td>P14, sélection de la croix</td></tr>
+              <tr><th scope="row">3</th><td>P13, Bas ou Start</td></tr>
+              <tr><th scope="row">2</th><td>P12, Haut ou Select</td></tr>
+              <tr><th scope="row">1</th><td>P11, Gauche ou B</td></tr>
+              <tr><th scope="row">0</th><td>P10, Droite ou A</td></tr>
+            </tbody>
+          </table>
+          <p>Avec A et Bas enfoncés, P1 vaut DE quand P15 est à 0, et E7 quand P14 est à 0. Un nouvel appui demande l'interruption Joypad, bit 4 de IF.</p>
+          <p class="note"><a href="#commandes">Voir la matrice</a></p>
+        </div>
+        <figure class="code"><figcaption>src/joypad.rs, lignes 33–42, 48–54</figcaption><pre data-src="src/joypad.rs" data-extrait="fn read;;fn press"><code><span style="--i:0">pub fn read(&amp;self) -&gt; u8 {</span>
+<span style="--i:4">    let mut buttons = 0x0F; <i>// 1 = relâché</i></span>
+<span style="--i:4">    if self.select &amp; 0x10 == 0 {</span>
+<span style="--i:8">        buttons &amp;= !(self.pressed &amp; 0x0F); <i>// rangée directions</i></span>
+<span style="--i:4">    }</span>
+<span style="--i:4">    if self.select &amp; 0x20 == 0 {</span>
+<span style="--i:8">        buttons &amp;= !(self.pressed &gt;&gt; 4); <i>// rangée actions</i></span>
+<span style="--i:4">    }</span>
+<span style="--i:4">    0xC0 | self.select | buttons <i>// les bits 6-7 n'existent pas et se lisent à 1</i></span>
+<span style="--i:0">}</span>
+<span style="--i:0"><br></span>
+<span style="--i:0"><i>/// Renvoie `true` si le bouton vient d'être enfoncé (le Bus lèvera l'interruption Joypad).</i></span>
+<span style="--i:0">pub fn press(&amp;mut self, button: Button) -&gt; bool {</span>
+<span style="--i:4">    let bit = Joypad::bit(button);</span>
+<span style="--i:4">    let newly_pressed = self.pressed &amp; bit == 0;</span>
+<span style="--i:4">    self.pressed |= bit;</span>
+<span style="--i:4">    newly_pressed</span>
+<span style="--i:0">}</span></code></pre></figure>
+      </div>
+    </details>
+
+    <details id="lcd">
+      <summary><b>Écran</b><span>Afficheur STN, 160 × 144</span><span class="m">FF40, FF47</span><span class="m">src/ppu.rs</span></summary>
+      <div class="fiche">
+        <div>
+          <p>23 040 pixels de 2 bits. L'afficheur ne conserve pas l'image : il reçoit les lignes une à une et doit être rafraîchi en permanence.</p>
+          <table>
+            <thead><tr><th>Signal</th><th>Fonction</th></tr></thead>
+            <tbody>
+              <tr><td class="m">LD0, LD1</td><td>Teinte du pixel, 2 bits</td></tr>
+              <tr><td class="m">CP</td><td>Horloge des pixels</td></tr>
+              <tr><td class="m">S</td><td>Synchronisation verticale</td></tr>
+              <tr><td class="m">CPL, CPG, ST, FR</td><td>Commande des circuits de lignes et de colonnes</td></tr>
+            </tbody>
+          </table>
+          <p>Le bit 7 de LCDC commande la PPU. À 0, elle s'arrête au début de la ligne 0, l'image est blanche, la VRAM et l'OAM restent accessibles.</p>
+          <p>RetroEmu écrit chaque ligne dans un tableau d'une teinte par pixel, de 0 (blanc) à 3 (noir). Le modèle 3D y ajoute la grille et la rémanence de la dalle.</p>
+          <p class="note"><a href="#affichage">Voir la carte écran</a></p>
+        </div>
+        <figure class="code"><figcaption>src/ppu.rs, lignes 239–251, 447–451</figcaption><pre data-src="src/ppu.rs" data-extrait="fn write_lcdc;;fn shade"><code><span style="--i:0"><i>/// Écrit LCDC. Éteindre l'écran arrête la PPU au début de la ligne 0 et blanchit l'image ;</i></span>
+<span style="--i:0"><i>/// au rallumage, elle repart de là.</i></span>
+<span style="--i:0">fn write_lcdc(&amp;mut self, value: u8) {</span>
+<span style="--i:4">    let was_on = self.lcd_on();</span>
+<span style="--i:4">    self.lcdc = value;</span>
+<span style="--i:4">    if was_on &amp;&amp; !self.lcd_on() {</span>
+<span style="--i:8">        self.ly = 0;</span>
+<span style="--i:8">        self.dots = 0;</span>
+<span style="--i:8">        self.stat_line = false;</span>
+<span style="--i:8">        self.reset_window();</span>
+<span style="--i:8">        self.framebuffer.fill(0);</span>
+<span style="--i:4">    }</span>
+<span style="--i:0">}</span>
+<span style="--i:0"><br></span>
+<span style="--i:0"><i>/// Teinte (0 à 3) du numéro de couleur `color` dans une palette (BGP, OBP0, OBP1) :</i></span>
+<span style="--i:0"><i>/// 2 bits par couleur, la couleur 0 dans les bits 1-0.</i></span>
+<span style="--i:0">fn shade(palette: u8, color: u8) -&gt; u8 {</span>
+<span style="--i:4">    (palette &gt;&gt; (color * 2)) &amp; 0x03</span>
+<span style="--i:0">}</span></code></pre></figure>
+      </div>
+    </details>
+
+    <details id="apu">
+      <summary><b>Son</b><span>APU, quatre canaux</span><span class="m">FF10–FF3F</span><span class="m">non émulé</span></summary>
+      <div class="fiche">
+        <div>
+          <p>L'APU occupe 24 % de la surface des cellules : 1 235 cellules, dont 231 bascules. Son mélangeur attaque l'amplificateur U4 par SO1 et SO2.</p>
+          <table>
+            <thead><tr><th>Registres</th><th>Canal</th></tr></thead>
+            <tbody>
+              <tr><td class="m">FF10–FF14</td><td>1, onde carrée avec balayage de fréquence</td></tr>
+              <tr><td class="m">FF16–FF19</td><td>2, onde carrée</td></tr>
+              <tr><td class="m">FF1A–FF1E</td><td>3, onde programmable, 32 échantillons de 4 bits en <span class="nb">FF30–FF3F</span></td></tr>
+              <tr><td class="m">FF20–FF23</td><td>4, bruit pseudo-aléatoire</td></tr>
+              <tr><td class="m">FF24–FF26</td><td>Volume, répartition gauche-droite, mise en marche</td></tr>
+            </tbody>
+          </table>
+          <p>RetroEmu n'émule pas encore ce bloc. Ses adresses se lisent FF et les écritures sont ignorées.</p>
+          <p class="note"><a href="#puce" data-bloc="apu">Voir le bloc sur la puce</a></p>
+        </div>
+        <figure class="code"><figcaption>src/bus.rs, lignes 84–86</figcaption><pre data-src="src/bus.rs" data-extrait="0xFF80..=0xFFFE => self.hram[(addr >> _ => 0xFF,"><code><span style="--i:0">0xFF80..=0xFFFE =&gt; self.hram[(addr - 0xFF80) as usize],</span>
+<span style="--i:0">0xFFFF =&gt; self.ie,</span>
+<span style="--i:0">_ =&gt; 0xFF, <i>// registres pas encore émulés (son...)</i></span></code></pre></figure>
+      </div>
+    </details>
+
+    <details id="soc">
+      <summary><b>DMG-CPU B</b><span>Circuit principal, 80 broches</span><span class="m">U1</span><span class="m">src/gameboy.rs</span></summary>
+      <div class="fiche">
+        <div>
+          <p>U1 réunit le CPU, la PPU, l'APU, le timer, les ports et trois mémoires : HRAM, OAM et ROM de démarrage. La carte mère n'y ajoute que la WRAM, la VRAM, l'amplificateur audio et l'alimentation.</p>
+          <p>En Rust, chaque module a un seul propriétaire. La console possède le CPU et le bus, le bus possède les autres blocs.</p>
+          <pre class="arbre">GameBoy
+├── Cpu           registres, décodage
+└── Bus           décodage d'adresse
+    ├── Cartridge ROM, Box&lt;dyn Mbc&gt;
+    ├── Ppu       VRAM, OAM, FF40–FF4B
+    ├── Timer     FF04–FF07
+    ├── Joypad    FF00
+    ├── wram      [u8; 0x2000]
+    ├── hram      [u8; 0x7F]
+    └── ie, if_   FFFF, FF0F</pre>
+          <p class="note"><a href="#boitier">Voir le boîtier ouvert</a></p>
+        </div>
+        <figure class="code"><figcaption>src/gameboy.rs, lignes 45–66</figcaption><pre data-src="src/gameboy.rs" data-extrait="fn run_frame_until;;fn step"><code><span style="--i:0"><i>/// Comme `run_frame`, mais s'arrête avant d'exécuter une instruction si `stop(console)`</i></span>
+<span style="--i:0"><i>/// répond `true`. Renvoie `true` si on s'est arrêté en route ; l'appel suivant reprend</i></span>
+<span style="--i:0"><i>/// l'image là où elle en était. `stop` voit la console avant chaque instruction : le</i></span>
+<span style="--i:0"><i>/// dashboard s'en sert aussi pour suivre les appels.</i></span>
+<span style="--i:0">pub fn run_frame_until(&amp;mut self, mut stop: impl FnMut(&amp;GameBoy) -&gt; bool) -&gt; Result&lt;bool&gt; {</span>
+<span style="--i:4">    while self.frame_cycles &lt; CYCLES_PER_FRAME {</span>
+<span style="--i:8">        if stop(self) {</span>
+<span style="--i:12">            return Ok(true);</span>
+<span style="--i:8">        }</span>
+<span style="--i:8">        self.step()?;</span>
+<span style="--i:4">    }</span>
+<span style="--i:4">    self.frame_cycles -= CYCLES_PER_FRAME;</span>
+<span style="--i:4">    Ok(false)</span>
+<span style="--i:0">}</span>
+<span style="--i:0"><br></span>
+<span style="--i:0"><i>/// Exécute une seule instruction (ou un tour de sommeil, ou une interruption).</i></span>
+<span style="--i:0">pub fn step(&amp;mut self) -&gt; Result&lt;u32&gt; {</span>
+<span style="--i:4">    let spent = self.cpu.step(&amp;mut self.bus)?;</span>
+<span style="--i:4">    self.bus.tick(spent);</span>
+<span style="--i:4">    self.frame_cycles += spent;</span>
+<span style="--i:4">    Ok(spent)</span>
+<span style="--i:0">}</span></code></pre></figure>
+      </div>
+    </details>
+
+    <details id="bus">
+      <summary><b>Bus et espace d'adressage</b><span>16 bits d'adresse, 8 de donnée</span><span class="m">0000–FFFF</span><span class="m">src/bus.rs</span></summary>
+      <div class="fiche">
+        <div>
+          <p>Le CPU ne manipule que des adresses. Le décodeur sélectionne la mémoire ou le registre concerné. Dans RetroEmu, ce décodeur est un <code>match</code>.</p>
+          <table>
+            <thead><tr><th>Plage</th><th>Contenu</th><th class="n">Taille</th></tr></thead>
+            <tbody>
+              <tr><td class="m">0000–3FFF</td><td>ROM, banque 0</td><td class="n">16 Kio</td></tr>
+              <tr><td class="m">4000–7FFF</td><td>ROM, banque choisie</td><td class="n">16 Kio</td></tr>
+              <tr><td class="m">8000–9FFF</td><td>VRAM</td><td class="n">8 Kio</td></tr>
+              <tr><td class="m">A000–BFFF</td><td>RAM de la cartouche</td><td class="n">8 Kio</td></tr>
+              <tr><td class="m">C000–DFFF</td><td>WRAM</td><td class="n">8 Kio</td></tr>
+              <tr><td class="m">E000–FDFF</td><td>Écho de <span class="nb">C000–DDFF</span></td><td class="n">7,5 Kio</td></tr>
+              <tr><td class="m">FE00–FE9F</td><td>OAM</td><td class="n">160 o</td></tr>
+              <tr><td class="m">FEA0–FEFF</td><td>Zone sans mémoire</td><td class="n">96 o</td></tr>
+              <tr><td class="m">FF00–FF7F</td><td>Registres</td><td class="n">128 o</td></tr>
+              <tr><td class="m">FF80–FFFE</td><td>HRAM</td><td class="n">127 o</td></tr>
+              <tr><td class="m">FFFF</td><td>IE</td><td class="n">1 o</td></tr>
+            </tbody>
+          </table>
+          <p>Les bits absents d'un registre se lisent à 1. Une valeur de 16 bits est rangée octet de poids faible en premier : 0150 s'écrit 50 01.</p>
+          <p class="note"><a href="#carte">Voir le bus sur la carte mère</a></p>
+        </div>
+        <figure class="code"><figcaption>src/bus.rs, lignes 69–88, 122–127</figcaption><pre data-src="src/bus.rs" data-extrait="fn read8;;fn read16"><code><span style="--i:0">pub fn read8(&amp;self, addr: u16) -&gt; u8 {</span>
+<span style="--i:4">    match addr {</span>
+<span style="--i:8">        0x0000..=0x7FFF =&gt; self.cartridge.read_rom(addr),</span>
+<span style="--i:8">        0x8000..=0x9FFF =&gt; self.ppu.read(addr),</span>
+<span style="--i:8">        0xA000..=0xBFFF =&gt; self.cartridge.read_ram(addr),</span>
+<span style="--i:8">        0xC000..=0xDFFF =&gt; self.wram[(addr - 0xC000) as usize],</span>
+<span style="--i:8">        0xE000..=0xFDFF =&gt; self.wram[(addr - 0xE000) as usize], <i>// echo : miroir de C000–DDFF</i></span>
+<span style="--i:8">        0xFE00..=0xFE9F =&gt; self.ppu.read(addr),</span>
+<span style="--i:8">        0xFEA0..=0xFEFF =&gt; 0xFF, <i>// zone inutilisable : rien n'est branché</i></span>
+<span style="--i:8">        0xFF00 =&gt; self.joypad.read(),</span>
+<span style="--i:8">        0xFF01 =&gt; self.sb,</span>
+<span style="--i:8">        0xFF02 =&gt; self.sc | 0x7E, <i>// les bits 1-6 n'existent pas</i></span>
+<span style="--i:8">        0xFF04..=0xFF07 =&gt; self.timer.read(addr),</span>
+<span style="--i:8">        0xFF0F =&gt; self.if_ | 0xE0, <i>// les bits 5-7 n'existent pas et se lisent à 1</i></span>
+<span style="--i:8">        0xFF40..=0xFF4B =&gt; self.ppu.read(addr),</span>
+<span style="--i:8">        0xFF80..=0xFFFE =&gt; self.hram[(addr - 0xFF80) as usize],</span>
+<span style="--i:8">        0xFFFF =&gt; self.ie,</span>
+<span style="--i:8">        _ =&gt; 0xFF, <i>// registres pas encore émulés (son...)</i></span>
+<span style="--i:4">    }</span>
+<span style="--i:0">}</span>
+<span style="--i:0"><br></span>
+<span style="--i:0"><i>/// Lit 2 octets en little-endian : l'octet de poids faible est à `addr`.</i></span>
+<span style="--i:0">pub fn read16(&amp;self, addr: u16) -&gt; u16 {</span>
+<span style="--i:4">    let low = self.read8(addr) as u16;</span>
+<span style="--i:4">    let high = self.read8(addr.wrapping_add(1)) as u16;</span>
+<span style="--i:4">    (high &lt;&lt; 8) | low</span>
+<span style="--i:0">}</span></code></pre></figure>
+      </div>
+    </details>
+
+    <details id="wram">
+      <summary><b>WRAM</b><span>SRAM 8 Kio, Sharp LH5264</span><span class="m">C000–FDFF</span><span class="m">src/bus.rs</span></summary>
+      <div class="fiche">
+        <div>
+          <p>Mémoire de travail du programme : variables, tampons, pile. Son contenu disparaît à l'extinction.</p>
+          <p>Sur la carte, U3 reçoit A0 à A12 pour choisir l'octet. Deux signaux la sélectionnent : /CS, actif de A000 à FDFF, et A14. A13 n'arrive pas jusqu'à elle.</p>
+          <table>
+            <thead><tr><th>Adresse</th><th>A14</th><th>A13</th><th>A12–A0</th></tr></thead>
+            <tbody>
+              <tr><td class="m">C005</td><td class="m">1</td><td class="m">0</td><td class="m">0 0000 0000 0101</td></tr>
+              <tr><td class="m">E005</td><td class="m">1</td><td class="m">1</td><td class="m">0 0000 0000 0101</td></tr>
+            </tbody>
+          </table>
+          <p>Ces deux adresses désignent donc le même octet. C'est l'origine de la zone d'écho, <span class="nb">E000–FDFF</span>.</p>
+          <p class="note"><a href="#carte">Voir U3 sur la carte mère</a></p>
+        </div>
+        <figure class="code"><figcaption>src/bus.rs, lignes 24–25, 74–75</figcaption><pre data-src="src/bus.rs" data-extrait="/// 8 KiB de RAM de travail >> wram:;;0xC000..=0xDFFF => self.wram[(addr - 0xC000) as usize], >> 0xE000..=0xFDFF"><code><span style="--i:0"><i>/// 8 KiB de RAM de travail (0xC000–0xDFFF).</i></span>
+<span style="--i:0">wram: [u8; 0x2000],</span>
+<span style="--i:8">        <i>// …</i></span>
+<span style="--i:8">        0xC000..=0xDFFF =&gt; self.wram[(addr - 0xC000) as usize],</span>
+<span style="--i:8">        0xE000..=0xFDFF =&gt; self.wram[(addr - 0xE000) as usize], <i>// echo : miroir de C000–DDFF</i></span></code></pre></figure>
+      </div>
+    </details>
+
+    <details id="vram">
+      <summary><b>VRAM</b><span>SRAM 8 Kio, Sharp LH5264</span><span class="m">8000–9FFF</span><span class="m">src/ppu.rs</span></summary>
+      <div class="fiche">
+        <div>
+          <p>U2 est seule sur le bus vidéo. Elle contient le dessin des tuiles et deux cartes qui disent quelle tuile occupe chaque case.</p>
+          <table>
+            <thead><tr><th>Plage</th><th>Contenu</th></tr></thead>
+            <tbody>
+              <tr><td class="m">8000–97FF</td><td>384 tuiles de 8 × 8 pixels, 16 octets chacune</td></tr>
+              <tr><td class="m">9800–9BFF</td><td>Carte 0, 32 × 32 numéros de tuile</td></tr>
+              <tr><td class="m">9C00–9FFF</td><td>Carte 1, 32 × 32 numéros de tuile</td></tr>
+            </tbody>
+          </table>
+          <p>Le bit 4 de LCDC choisit la numérotation du fond. À 1, la tuile <i>n</i> commence en 8000 + 16<i>n</i>. À 0, <i>n</i> est signé et part de 9000 : la tuile 80 se trouve en 8800. Les objets utilisent toujours la première.</p>
+          <p>Pendant le mode 3, la PPU occupe la VRAM. Une lecture du CPU rend FF, une écriture est perdue.</p>
+          <p class="note"><a href="#video">Voir la VRAM décodée</a></p>
+        </div>
+        <figure class="code"><figcaption>src/ppu.rs, lignes 368–384</figcaption><pre data-src="src/ppu.rs" data-extrait="fn map_color;;fn tile_address"><code><span style="--i:0"><i>/// Numéro de couleur au point (`x`, `y`) d'une carte de 32 × 32 tuiles.</i></span>
+<span style="--i:0">fn map_color(&amp;self, map: u16, x: u8, y: u8) -&gt; u8 {</span>
+<span style="--i:4">    <i>// Quelle tuile ? La carte fait 32 cases de large.</i></span>
+<span style="--i:4">    let tile = self.vram_read(map + (y / 8) as u16 * 32 + (x / 8) as u16);</span>
+<span style="--i:4">    <i>// Quelle ligne, quel pixel de la tuile ?</i></span>
+<span style="--i:4">    self.tile_pixel(tile, y % 8, x % 8)</span>
+<span style="--i:0">}</span>
+<span style="--i:0"><br></span>
+<span style="--i:0"><i>/// Adresse des 16 octets de la tuile `tile`, selon le mode choisi par LCDC.</i></span>
+<span style="--i:0">fn tile_address(&amp;self, tile: u8) -&gt; u16 {</span>
+<span style="--i:4">    if self.lcdc &amp; LCDC_TILE_DATA != 0 {</span>
+<span style="--i:8">        0x8000 + tile as u16 * 16</span>
+<span style="--i:4">    } else {</span>
+<span style="--i:8">        <i>// Numéro signé autour de 0x9000 : 0x80 (-128) donne 0x8800.</i></span>
+<span style="--i:8">        0x9000u16.wrapping_add((tile as i8 as i16 * 16) as u16)</span>
+<span style="--i:4">    }</span>
+<span style="--i:0">}</span></code></pre></figure>
+      </div>
+    </details>
+
+    <details id="quartz">
+      <summary><b>Horloge</b><span>Quartz X1, 4,194304 MHz</span><span class="m">CK1, CK2, PHI</span><span class="m">src/gameboy.rs, src/main.rs</span></summary>
+      <div class="fiche">
+        <div>
+          <p>X1 oscille à 2<sup>22</sup> Hz. Une période est <span class="nb">un T-cycle</span>, l'unité de temps de toute la console.</p>
+          <table>
+            <thead><tr><th>Durée</th><th class="n">T-cycles</th><th class="n">Temps</th></tr></thead>
+            <tbody>
+              <tr><td><span class="nb">M-cycle</span>, un accès mémoire</td><td class="n">4</td><td class="n">954 ns</td></tr>
+              <tr><td>Un pas de DIV</td><td class="n">256</td><td class="n">61,0 µs</td></tr>
+              <tr><td>Une ligne</td><td class="n">456</td><td class="n">108,7 µs</td></tr>
+              <tr><td>Une image, 154 lignes</td><td class="n">70 224</td><td class="n">16,74 ms</td></tr>
+            </tbody>
+          </table>
+          <p>RetroEmu compte le temps au lieu de le mesurer. Chaque instruction rend son coût, et la console en exécute jusqu'à remplir une image. Le dépassement est déduit de l'image suivante.</p>
+          <p>La version de bureau dort ensuite jusqu'à une échéance qui avance toujours du même pas : un réveil tardif ne décale pas les images suivantes.</p>
+        </div>
+        <figure class="code"><figcaption>src/main.rs, lignes 34, 330–343</figcaption><pre data-src="src/main.rs" data-extrait="const FRAME_DURATION;;fn wait_for_next_frame"><code><span style="--i:0">const FRAME_DURATION: Duration = Duration::from_nanos(CYCLES_PER_FRAME as u64 * 1_000_000_000 / 4_194_304);</span>
+<span style="--i:0"><br></span>
+<span style="--i:0"><i>/// Dort jusqu'à l'échéance de l'image suivante, pour tenir ~59,7 images par seconde.</i></span>
+<span style="--i:0"><i>/// L'échéance avance toujours de FRAME_DURATION : si `sleep` dort un peu trop longtemps,</i></span>
+<span style="--i:0"><i>/// le tour suivant dort un peu moins, et le retard ne s'accumule pas.</i></span>
+<span style="--i:0">fn wait_for_next_frame(deadline: &amp;mut Instant) {</span>
+<span style="--i:4">    *deadline += FRAME_DURATION;</span>
+<span style="--i:4">    let now = Instant::now();</span>
+<span style="--i:4">    if *deadline &gt; now {</span>
+<span style="--i:8">        std::thread::sleep(*deadline - now);</span>
+<span style="--i:4">    } else {</span>
+<span style="--i:8">        <i>// Très en retard (fenêtre déplacée, machine occupée…) : on repart d'ici au lieu</i></span>
+<span style="--i:8">        <i>// d'enchaîner les images en accéléré pour rattraper.</i></span>
+<span style="--i:8">        *deadline = now;</span>
+<span style="--i:4">    }</span>
+<span style="--i:0">}</span></code></pre></figure>
+      </div>
+    </details>
+
+    <details id="serial">
+      <summary><b>Port série</b><span>Liaison entre deux consoles</span><span class="m">FF01–FF02</span><span class="m">src/bus.rs</span></summary>
+      <div class="fiche">
+        <div>
+          <p>SB contient l'octet à envoyer. SC lance le transfert et choisit la console qui fournit l'horloge. Les deux octets s'échangent bit par bit, à 8 192 Hz.</p>
+          <table class="bits" data-reg="SC">
+            <caption>SC, FF02 = <code data-v="SC"></code>, SB = <code data-v="SB"></code></caption>
+            <tbody>
+              <tr><th scope="row">7</th><td>Transfert en cours</td></tr>
+              <tr><th scope="row">6–1</th><td>Absents, lus à 1</td></tr>
+              <tr><th scope="row">0</th><td>Horloge fournie par cette console</td></tr>
+            </tbody>
+          </table>
+          <p>Sans seconde console, l'entrée reste à 1 et l'octet reçu vaut FF. RetroEmu reproduit ce cas et conserve l'octet envoyé : les ROM de test de Blargg donnent leur résultat par ce port.</p>
+          <p class="note"><a href="#puce" data-bloc="serie">Voir le bloc sur la puce</a></p>
+        </div>
+        <figure class="code"><figcaption>src/bus.rs, lignes 177–189</figcaption><pre data-src="src/bus.rs" data-extrait="fn write_sc"><code><span style="--i:0"><i>/// Écriture dans SC. Aucun câble n'est branché : quand la Game Boy donne le rythme</i></span>
+<span style="--i:0"><i>/// (bit 0) et lance un transfert (bit 7), l'octet de SB part dans `serial_output`,</i></span>
+<span style="--i:0"><i>/// et SB reçoit 0xFF, comme si le câble était vide.</i></span>
+<span style="--i:0"><i>/// Sur la vraie console, le transfert prend 4 096 T-cycles ; ici il est instantané.</i></span>
+<span style="--i:0">fn write_sc(&amp;mut self, value: u8) {</span>
+<span style="--i:4">    self.sc = value &amp; 0x81;</span>
+<span style="--i:4">    if self.sc == 0x81 {</span>
+<span style="--i:8">        self.serial_output.push(self.sb);</span>
+<span style="--i:8">        self.sb = 0xFF;</span>
+<span style="--i:8">        self.sc &amp;= 0x01; <i>// bit 7 à 0 : « transfert terminé »</i></span>
+<span style="--i:8">        self.request_interrupt(INT_SERIAL);</span>
+<span style="--i:4">    }</span>
+<span style="--i:0">}</span></code></pre></figure>
+      </div>
+    </details>
+
+    <details id="cpu">
+      <summary><b>CPU</b><span>Sharp SM83, 8 bits</span><span class="m">A à L, SP, PC</span><span class="m">src/cpu.rs, src/cpu/</span></summary>
+      <div class="fiche">
+        <div>
+          <p>Huit registres de 8 bits, groupés par paires AF, BC, DE et HL, un pointeur de pile et un compteur de programme. Chaque accès mémoire dure <span class="nb">un M-cycle</span>.</p>
+          <table class="bits" data-reg="F">
+            <caption>F, drapeaux = <code data-v="F"></code></caption>
+            <tbody>
+              <tr><th scope="row">7</th><td>Z, résultat nul</td></tr>
+              <tr><th scope="row">6</th><td>N, dernière opération soustractive</td></tr>
+              <tr><th scope="row">5</th><td>H, retenue du bit 3 au bit 4</td></tr>
+              <tr><th scope="row">4</th><td>C, retenue du bit 7</td></tr>
+              <tr><th scope="row">3–0</th><td>Absents, lus à 0</td></tr>
+            </tbody>
+          </table>
+          <p>Le premier octet admet 245 codes. L'un d'eux, CB, ouvre une seconde table de 256 instructions. De 40 à BF, le codage est régulier : les bits 5–3 et 2–0 désignent les registres, dans l'ordre B, C, D, E, H, L, (HL), A.</p>
+          <p>Le <code>match</code> couvre les 256 valeurs sans cas par défaut : le compilateur vérifie qu'aucune ne manque. Les 11 octets sans instruction bloquent la console, ici comme sur le matériel.</p>
+          <p class="note"><a href="#puce" data-bloc="cpu">Voir le bloc sur la puce</a> · <a href="#jeu">Voir les instructions exécutées</a></p>
+        </div>
+        <figure class="code"><figcaption>src/cpu.rs, lignes 116–119, 124–126, 140–141, 185–189</figcaption><pre data-src="src/cpu.rs" data-extrait="let addr = self.pc; >> 0x00 => 4;;0x76 => self.halt(bus) >> 0x06 | 0x0E;;0x80..=0xBF => self.alu_r >> 0xC6 | 0xCE;;0xD3 | 0xDB >> Ok(cycles)"><code><span style="--i:0">let addr = self.pc;</span>
+<span style="--i:0">let opcode = self.fetch8(bus);</span>
+<span style="--i:0">let cycles = match opcode {</span>
+<span style="--i:4">    0x00 =&gt; 4, <i>// NOP : ne fait rien</i></span>
+<span style="--i:4">    <i>// …</i></span>
+<span style="--i:4">    0x76 =&gt; self.halt(bus),</span>
+<span style="--i:4">    0x40..=0x7F =&gt; self.ld_r_r(bus, opcode),</span>
+<span style="--i:4">    0x06 | 0x0E | 0x16 | 0x1E | 0x26 | 0x2E | 0x36 | 0x3E =&gt; self.ld_r_n8(bus, opcode),</span>
+<span style="--i:4">    <i>// …</i></span>
+<span style="--i:4">    0x80..=0xBF =&gt; self.alu_r(bus, opcode),</span>
+<span style="--i:4">    0xC6 | 0xCE | 0xD6 | 0xDE | 0xE6 | 0xEE | 0xF6 | 0xFE =&gt; self.alu_n8(bus, opcode),</span>
+<span style="--i:4">    <i>// …</i></span>
+<span style="--i:4">    0xD3 | 0xDB | 0xDD | 0xE3 | 0xE4 | 0xEB | 0xEC | 0xED | 0xF4 | 0xFC | 0xFD =&gt; {</span>
+<span style="--i:8">        bail!("opcode illégal {opcode:#04X} en {addr:#06X} (la vraie console se figerait)")</span>
+<span style="--i:4">    }</span>
+<span style="--i:0">};</span>
+<span style="--i:0">Ok(cycles)</span></code></pre></figure>
+      </div>
+    </details>
+
+    <details id="interrupts">
+      <summary><b>Interruptions</b><span>Cinq sources, priorité fixe</span><span class="m">FF0F, FFFF</span><span class="m">src/cpu/interrupts.rs</span></summary>
+      <div class="fiche">
+        <div>
+          <p>Un bloc demande une interruption en mettant son bit à 1 dans IF. Le CPU la sert si le même bit est à 1 dans IE et si IME vaut 1. Il empile PC, coupe IME et saute au vecteur, en <span class="nb">20 T-cycles</span>.</p>
+          <table class="ints" id="ints">
+            <thead><tr><th>Bit</th><th>Source</th><th>Vecteur</th><th>IE</th><th>IF</th></tr></thead>
+            <tbody>
+              <tr><td class="m">0</td><td>VBlank</td><td class="m">0040</td><td class="m"></td><td class="m"></td></tr>
+              <tr><td class="m">1</td><td>STAT</td><td class="m">0048</td><td class="m"></td><td class="m"></td></tr>
+              <tr><td class="m">2</td><td>Timer</td><td class="m">0050</td><td class="m"></td><td class="m"></td></tr>
+              <tr><td class="m">3</td><td>Port série</td><td class="m">0058</td><td class="m"></td><td class="m"></td></tr>
+              <tr><td class="m">4</td><td>Joypad</td><td class="m">0060</td><td class="m"></td><td class="m"></td></tr>
+            </tbody>
+          </table>
+          <p>Le bit de plus faible rang passe en premier. <code>trailing_zeros()</code> donne ce rang, et le vecteur s'en déduit.</p>
+          <ul>
+            <li>EI n'agit qu'après l'instruction suivante. EI suivi de RET n'est donc jamais interrompu entre les deux.</li>
+            <li>HALT suspend le CPU jusqu'à ce que IE et IF aient un bit commun, même avec IME à 0.</li>
+            <li>HALT exécuté avec IME à 0 et une interruption déjà en attente : le CPU ne s'arrête pas et lit deux fois l'octet suivant. RetroEmu reproduit ce défaut.</li>
+          </ul>
+          <p class="note"><a href="#bascule" data-choix="IF">Voir les bascules de IF</a></p>
+        </div>
+        <figure class="code"><figcaption>src/cpu/interrupts.rs, lignes 11–19, 28–32, 41–50</figcaption><pre data-src="src/cpu/interrupts.rs" data-extrait="fn service_interrupt;;fn ei;;fn halt"><code><span style="--i:0"><i>/// Sert l'interruption en attente la plus prioritaire. Renvoie 20 T-cycles.</i></span>
+<span style="--i:0">pub(super) fn service_interrupt(&amp;mut self, bus: &amp;mut Bus) -&gt; u32 {</span>
+<span style="--i:4">    let bit = bus.pending_interrupts().trailing_zeros() as u16; <i>// le bit 1 le plus bas</i></span>
+<span style="--i:4">    bus.clear_interrupt(1 &lt;&lt; bit);</span>
+<span style="--i:4">    self.ime = false;</span>
+<span style="--i:4">    self.push16(bus, self.pc);</span>
+<span style="--i:4">    self.pc = 0x40 + 8 * bit;</span>
+<span style="--i:4">    20</span>
+<span style="--i:0">}</span>
+<span style="--i:0"><br></span>
+<span style="--i:0"><i>/// EI : rallume les interruptions, mais seulement après l'instruction suivante.</i></span>
+<span style="--i:0">pub(super) fn ei(&amp;mut self) -&gt; u32 {</span>
+<span style="--i:4">    self.ei_pending = true;</span>
+<span style="--i:4">    4</span>
+<span style="--i:0">}</span>
+<span style="--i:0"><br></span>
+<span style="--i:0"><i>/// HALT : met le CPU en veille jusqu'à ce que (IE &amp; IF) ≠ 0, même si IME = 0.</i></span>
+<span style="--i:0">pub(super) fn halt(&amp;mut self, bus: &amp;Bus) -&gt; u32 {</span>
+<span style="--i:4">    if !self.ime &amp;&amp; bus.pending_interrupts() != 0 {</span>
+<span style="--i:8">        <i>// HALT bug : le CPU ne dort pas, et l'octet suivant sera lu deux fois.</i></span>
+<span style="--i:8">        self.halt_bug = true;</span>
+<span style="--i:4">    } else {</span>
+<span style="--i:8">        self.halted = true;</span>
+<span style="--i:4">    }</span>
+<span style="--i:4">    4</span>
+<span style="--i:0">}</span></code></pre></figure>
+      </div>
+    </details>
+
+    <details id="timer">
+      <summary><b>Timer</b><span>Compteur 16 bits et compteur 8 bits</span><span class="m">FF04–FF07</span><span class="m">src/timer.rs</span></summary>
+      <div class="fiche">
+        <div>
+          <p>Un compteur de 16 bits avance à chaque <span class="nb">T-cycle</span>. DIV en est l'octet haut. TIMA avance quand le bit choisi par TAC passe de 1 à 0.</p>
+          <table class="tac" id="tac">
+            <caption>TAC, FF07 = <code data-v="TAC"></code>, DIV = <code data-v="DIV"></code>, TIMA = <code data-v="TIMA"></code>, TMA = <code data-v="TMA"></code></caption>
+            <thead><tr><th>Bits 1–0</th><th>Bit suivi</th><th class="n">Fréquence</th><th class="n">Période</th></tr></thead>
+            <tbody>
+              <tr><td class="m">00</td><td class="m">9</td><td class="n">4 096 Hz</td><td class="n">1 024 T</td></tr>
+              <tr><td class="m">01</td><td class="m">3</td><td class="n">262 144 Hz</td><td class="n">16 T</td></tr>
+              <tr><td class="m">10</td><td class="m">5</td><td class="n">65 536 Hz</td><td class="n">64 T</td></tr>
+              <tr><td class="m">11</td><td class="m">7</td><td class="n">16 384 Hz</td><td class="n">256 T</td></tr>
+            </tbody>
+          </table>
+          <p>Le signal est aussi combiné avec le bit 2 de TAC, la mise en marche. Écrire dans DIV remet le compteur à 0 ; si le bit suivi valait 1, TIMA avance d'un pas. Arrêter le timer au même moment a le même effet. RetroEmu reproduit ces deux cas sans test particulier.</p>
+          <p>Au débordement, TIMA reçoit TMA et l'interruption Timer est demandée.</p>
+          <p class="note"><a href="#bascule" data-choix="TIMA">Voir les bascules de TIMA</a></p>
+        </div>
+        <figure class="code"><figcaption>src/timer.rs, lignes 76–103</figcaption><pre data-src="src/timer.rs" data-extrait="fn signal;;fn detect_fall;;fn increment_tima"><code><span style="--i:0"><i>/// Le fil qui arrive à TIMA : le bit du compteur choisi par TAC, ET l'interrupteur.</i></span>
+<span style="--i:0">fn signal(&amp;self) -&gt; bool {</span>
+<span style="--i:4">    let bit = match self.tac &amp; 0x03 {</span>
+<span style="--i:8">        0 =&gt; 9, <i>//   4 096 Hz : TIMA +1 tous les 1 024 T-cycles</i></span>
+<span style="--i:8">        1 =&gt; 3, <i>// 262 144 Hz : tous les 16</i></span>
+<span style="--i:8">        2 =&gt; 5, <i>//  65 536 Hz : tous les 64</i></span>
+<span style="--i:8">        3 =&gt; 7, <i>//  16 384 Hz : tous les 256</i></span>
+<span style="--i:8">        _ =&gt; unreachable!(),</span>
+<span style="--i:4">    };</span>
+<span style="--i:4">    self.tac &amp; TAC_ENABLE != 0 &amp;&amp; (self.counter &gt;&gt; bit) &amp; 1 == 1</span>
+<span style="--i:0">}</span>
+<span style="--i:0"><br></span>
+<span style="--i:0"><i>/// Fait avancer TIMA si le signal vient de passer de 1 à 0.</i></span>
+<span style="--i:0">fn detect_fall(&amp;mut self, before: bool) {</span>
+<span style="--i:4">    if before &amp;&amp; !self.signal() {</span>
+<span style="--i:8">        self.increment_tima();</span>
+<span style="--i:4">    }</span>
+<span style="--i:0">}</span>
+<span style="--i:0"><br></span>
+<span style="--i:0">fn increment_tima(&amp;mut self) {</span>
+<span style="--i:4">    let (value, overflow) = self.tima.overflowing_add(1);</span>
+<span style="--i:4">    if overflow {</span>
+<span style="--i:8">        self.tima = self.tma;</span>
+<span style="--i:8">        self.interrupt = true;</span>
+<span style="--i:4">    } else {</span>
+<span style="--i:8">        self.tima = value;</span>
+<span style="--i:4">    }</span>
+<span style="--i:0">}</span></code></pre></figure>
+      </div>
+    </details>
+
+    <details id="ppu">
+      <summary><b>PPU</b><span>Contrôleur graphique</span><span class="m">FF40–FF4B</span><span class="m">src/ppu.rs</span></summary>
+      <div class="fiche">
+        <div>
+          <p>La PPU lit la VRAM et l'OAM et produit l'image ligne par ligne. Son unité est le dot, égal à <span class="nb">un T-cycle</span>.</p>
+          <table>
+            <thead><tr><th>Mode</th><th>Opération</th><th class="n">Dots</th><th>Verrou</th></tr></thead>
+            <tbody>
+              <tr><td class="m">2</td><td>Recherche des objets de la ligne</td><td class="n">80</td><td>OAM</td></tr>
+              <tr><td class="m">3</td><td>Tracé</td><td class="n">172 à 289</td><td>OAM, VRAM</td></tr>
+              <tr><td class="m">0</td><td>HBlank</td><td class="n">204 à 87</td><td>aucun</td></tr>
+              <tr><td class="m">1</td><td>VBlank, lignes 144 à 153</td><td class="n">4 560</td><td>aucun</td></tr>
+            </tbody>
+          </table>
+          <table class="bits" data-reg="LCDC">
+            <caption>LCDC, FF40 = <code data-v="LCDC"></code></caption>
+            <tbody>
+              <tr><th scope="row">7</th><td>Écran et PPU en marche</td></tr>
+              <tr><th scope="row">6</th><td>Carte de la window : 9800 ou 9C00</td></tr>
+              <tr><th scope="row">5</th><td>Window affichée</td></tr>
+              <tr><th scope="row">4</th><td>Tuiles du fond : <span class="nb">8800–97FF</span> ou <span class="nb">8000–8FFF</span></td></tr>
+              <tr><th scope="row">3</th><td>Carte du fond : 9800 ou 9C00</td></tr>
+              <tr><th scope="row">2</th><td>Objets de 8 × 8 ou de 8 × 16</td></tr>
+              <tr><th scope="row">1</th><td>Objets affichés</td></tr>
+              <tr><th scope="row">0</th><td>Fond et window affichés</td></tr>
+            </tbody>
+          </table>
+          <table class="bits" data-reg="STAT">
+            <caption>STAT, FF41 = <code data-v="STAT"></code></caption>
+            <tbody>
+              <tr><th scope="row">7</th><td>Absent, lu à 1</td></tr>
+              <tr><th scope="row">6</th><td>Interruption quand LY = LYC</td></tr>
+              <tr><th scope="row">5</th><td>Interruption en mode 2</td></tr>
+              <tr><th scope="row">4</th><td>Interruption en mode 1</td></tr>
+              <tr><th scope="row">3</th><td>Interruption en mode 0</td></tr>
+              <tr><th scope="row">2</th><td>LY = LYC</td></tr>
+              <tr><th scope="row">1–0</th><td>Mode en cours</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <figure class="code"><figcaption>src/ppu.rs, lignes 193–218, 391–397</figcaption><pre data-src="src/ppu.rs" data-extrait="fn stat_line;;fn mode;;fn row_pixel"><code><span style="--i:0"><i>/// Le fil STAT : un OU entre les quatre sources que le jeu a activées dans STAT.</i></span>
+<span style="--i:0">fn stat_line(&amp;self) -&gt; bool {</span>
+<span style="--i:4">    let mode_source = match self.mode() {</span>
+<span style="--i:8">        Mode::HBlank =&gt; STAT_HBLANK_INT,</span>
+<span style="--i:8">        Mode::VBlank =&gt; STAT_VBLANK_INT,</span>
+<span style="--i:8">        Mode::OamScan =&gt; STAT_OAM_INT,</span>
+<span style="--i:8">        Mode::Drawing =&gt; 0, <i>// le mode 3 n'a pas de source</i></span>
+<span style="--i:4">    };</span>
+<span style="--i:4">    let lyc_source = self.ly == self.lyc &amp;&amp; self.stat &amp; STAT_LYC_INT != 0;</span>
+<span style="--i:4">    self.stat &amp; mode_source != 0 || lyc_source</span>
+<span style="--i:0">}</span>
+<span style="--i:0"><br></span>
+<span style="--i:0"><i>/// Le mode se déduit de la position dans l'image : pas besoin de le stocker.</i></span>
+<span style="--i:0">fn mode(&amp;self) -&gt; Mode {</span>
+<span style="--i:4">    if !self.lcd_on() {</span>
+<span style="--i:8">        Mode::HBlank <i>// écran éteint : STAT affiche le mode 0</i></span>
+<span style="--i:4">    } else if self.ly &gt;= VBLANK_LINE {</span>
+<span style="--i:8">        Mode::VBlank</span>
+<span style="--i:4">    } else if self.dots &lt; OAM_SCAN_END {</span>
+<span style="--i:8">        Mode::OamScan</span>
+<span style="--i:4">    } else if self.dots &lt; DRAWING_END {</span>
+<span style="--i:8">        Mode::Drawing</span>
+<span style="--i:4">    } else {</span>
+<span style="--i:8">        Mode::HBlank</span>
+<span style="--i:4">    }</span>
+<span style="--i:0">}</span>
+<span style="--i:0"><br></span>
+<span style="--i:0"><i>/// Numéro de couleur du pixel `col` d'une ligne de tuile (2 octets à `addr`).</i></span>
+<span style="--i:0">fn row_pixel(&amp;self, addr: u16, col: u8) -&gt; u8 {</span>
+<span style="--i:4">    let low = self.vram_read(addr); <i>//      les bits bas des 8 pixels</i></span>
+<span style="--i:4">    let high = self.vram_read(addr + 1); <i>// les bits hauts</i></span>
+<span style="--i:4">    let bit = 7 - col; <i>// le pixel 0 est le bit 7</i></span>
+<span style="--i:4">    ((high &gt;&gt; bit) &amp; 1) &lt;&lt; 1 | ((low &gt;&gt; bit) &amp; 1)</span>
+<span style="--i:0">}</span></code></pre></figure>
+          <p>Les quatre sources de STAT passent par un OU avant d'atteindre IF. Seul un passage de 0 à 1 de ce signal demande l'interruption : deux sources qui se suivent sans retour à 0 n'en produisent qu'une.</p>
+          <p>Deux octets codent une ligne de tuile : le premier porte les bits de poids faible des huit pixels, le second les bits de poids fort. Le pixel de gauche est le bit 7.</p>
+          <p>La window commence à la colonne WX − 7, à partir de la ligne WY. Son compteur de lignes n'avance que sur les lignes où elle est affichée.</p>
+          <p class="note"><a href="#puce" data-bloc="ppu">Voir le bloc sur la puce</a> · <a href="#affichage">Voir le balayage</a></p>
+        </div>
+      </div>
+    </details>
+
+    <details id="oam">
+      <summary><b>OAM</b><span>40 objets de 4 octets, DMA</span><span class="m">FE00–FE9F, FF46</span><span class="m">src/ppu.rs, src/bus.rs</span></summary>
+      <div class="fiche">
+        <div>
+          <table>
+            <thead><tr><th>Octet</th><th>Contenu</th></tr></thead>
+            <tbody>
+              <tr><td class="m">0</td><td>Ligne + 16</td></tr>
+              <tr><td class="m">1</td><td>Colonne + 8</td></tr>
+              <tr><td class="m">2</td><td>Numéro de tuile, à partir de 8000</td></tr>
+              <tr><td class="m">3</td><td>Bit 7 derrière le fond, 6 miroir vertical, 5 miroir horizontal, 4 palette OBP0 ou OBP1</td></tr>
+            </tbody>
+          </table>
+          <p>En mode 2, la PPU retient les dix premiers objets dont la hauteur croise la ligne. La position X ne compte pas dans ce choix. Entre deux objets superposés, le plus petit X passe devant, puis l'ordre dans l'OAM.</p>
+          <p>Écrire <i>v</i> dans FF46 copie 160 octets depuis l'adresse <i>v</i>00. Les programmes préparent leurs objets en WRAM et les envoient en une fois pendant le VBlank.</p>
+          <figure><div class="dump" id="dump-oam"></div><figcaption>Contenu de l'OAM en direct : 40 objets, dans l'ordre Y, X, tuile, attributs.</figcaption></figure>
+          <p class="note"><a href="#puce" data-bloc="oam,dma">Voir le bloc sur la puce</a></p>
+        </div>
+        <figure class="code"><figcaption>src/ppu.rs, lignes 308–320</figcaption><pre data-src="src/ppu.rs" data-extrait="fn scan_oam"><code><span style="--i:0"><i>/// Le scan du mode 2 : les 10 premiers sprites de l'OAM qui croisent la ligne LY.</i></span>
+<span style="--i:0"><i>/// Seul Y compte : un sprite caché à gauche (X = 0) prend quand même une place.</i></span>
+<span style="--i:0">fn scan_oam(&amp;self) -&gt; Vec&lt;Sprite&gt; {</span>
+<span style="--i:4">    <i>// En u16 : y + 16 dépasse 255 pour les dernières lignes.</i></span>
+<span style="--i:4">    let line = self.ly as u16 + 16;</span>
+<span style="--i:4">    let height = self.sprite_height() as u16;</span>
+<span style="--i:4">    self.oam</span>
+<span style="--i:8">        .chunks_exact(4)</span>
+<span style="--i:8">        .map(|b| Sprite { y: b[0], x: b[1], tile: b[2], attrs: b[3] })</span>
+<span style="--i:8">        .filter(|s| s.y as u16 &lt;= line &amp;&amp; line &lt; s.y as u16 + height)</span>
+<span style="--i:8">        .take(MAX_SPRITES_PER_LINE)</span>
+<span style="--i:8">        .collect()</span>
+<span style="--i:0">}</span></code></pre><figcaption>src/bus.rs, lignes 191–199</figcaption><pre data-src="src/bus.rs" data-extrait="fn dma"><code><span style="--i:0"><i>/// DMA : copie 160 octets depuis l'adresse `value` × 0x100 vers l'OAM.</i></span>
+<span style="--i:0"><i>/// Sur la vraie console, la copie prend 640 T-cycles ; ici elle est instantanée.</i></span>
+<span style="--i:0">fn dma(&amp;mut self, value: u8) {</span>
+<span style="--i:4">    let source = (value as u16) &lt;&lt; 8;</span>
+<span style="--i:4">    for i in 0..0xA0 {</span>
+<span style="--i:8">        let byte = self.read8(source + i);</span>
+<span style="--i:8">        self.ppu.write_oam_dma(i as usize, byte);</span>
+<span style="--i:4">    }</span>
+<span style="--i:0">}</span></code></pre></figure>
+      </div>
+    </details>
+
+    <details id="hram">
+      <summary><b>HRAM</b><span>127 octets dans la puce</span><span class="m">FF80–FFFE</span><span class="m">src/bus.rs</span></summary>
+      <div class="fiche">
+        <div>
+          <p>Seule mémoire accessible au CPU pendant une DMA de l'OAM : le programme y copie la courte routine qui lance la DMA et attend sa fin.</p>
+          <p>Les instructions LDH ne codent que l'octet bas de l'adresse, FF00 + <i>n</i>. Elles atteignent les registres et la HRAM en deux octets au lieu de trois. La pile y commence aussi : SP vaut FFFE au démarrage.</p>
+          <figure><div class="dump" id="dump-hram"></div><figcaption>Contenu de la HRAM en direct.</figcaption></figure>
+          <p class="note"><a href="#puce" data-bloc="hram">Voir le bloc sur la puce</a></p>
+        </div>
+        <figure class="code"><figcaption>src/cpu/load.rs, lignes 47–59</figcaption><pre data-src="src/cpu/load.rs" data-extrait="fn ldh_n8_a;;fn ldh_a_n8"><code><span style="--i:0"><i>/// LDH (n8), A : raccourci vers 0xFF00 + n8 (registres I/O, HRAM)</i></span>
+<span style="--i:0">pub(super) fn ldh_n8_a(&amp;mut self, bus: &amp;mut Bus) -&gt; u32 {</span>
+<span style="--i:4">    let addr = 0xFF00 | self.fetch8(bus) as u16;</span>
+<span style="--i:4">    bus.write8(addr, self.a);</span>
+<span style="--i:4">    12</span>
+<span style="--i:0">}</span>
+<span style="--i:0"><br></span>
+<span style="--i:0"><i>/// LDH A, (n8)</i></span>
+<span style="--i:0">pub(super) fn ldh_a_n8(&amp;mut self, bus: &amp;mut Bus) -&gt; u32 {</span>
+<span style="--i:4">    let addr = 0xFF00 | self.fetch8(bus) as u16;</span>
+<span style="--i:4">    self.a = bus.read8(addr);</span>
+<span style="--i:4">    12</span>
+<span style="--i:0">}</span></code></pre></figure>
+      </div>
+    </details>
+
+    <details id="bootrom">
+      <summary><b>ROM de démarrage</b><span>256 octets dans la puce</span><span class="m">0000–00FF</span><span class="m">src/cpu.rs</span></summary>
+      <div class="fiche">
+        <div>
+          <p>À la mise sous tension, le CPU exécute 256 octets gravés dans la puce. Ce programme initialise la VRAM et le son, fait défiler le logo, compare celui de la cartouche, contrôle l'en-tête, puis se masque en écrivant dans FF50. L'exécution continue en 0100, dans la cartouche.</p>
+          <p>RetroEmu ne contient pas ce programme et ne l'exécute pas. Les registres prennent la valeur qu'il laisse sur une DMG-01. Une somme de contrôle d'en-tête fausse produit un avertissement au lieu d'un blocage.</p>
+          <p class="note"><a href="#puce" data-bloc="bootrom">Voir le bloc sur la puce</a></p>
+        </div>
+        <figure class="code"><figcaption>src/cpu.rs, lignes 78–96</figcaption><pre data-src="src/cpu.rs" data-extrait="fn new"><code><span style="--i:0"><i>/// Registres tels que la boot ROM DMG les laisse en sautant au jeu (0x0100).</i></span>
+<span style="--i:0">pub fn new() -&gt; Cpu {</span>
+<span style="--i:4">    Cpu {</span>
+<span style="--i:8">        a: 0x01,</span>
+<span style="--i:8">        f: 0xB0,</span>
+<span style="--i:8">        b: 0x00,</span>
+<span style="--i:8">        c: 0x13,</span>
+<span style="--i:8">        d: 0x00,</span>
+<span style="--i:8">        e: 0xD8,</span>
+<span style="--i:8">        h: 0x01,</span>
+<span style="--i:8">        l: 0x4D,</span>
+<span style="--i:8">        sp: 0xFFFE,</span>
+<span style="--i:8">        pc: 0x0100,</span>
+<span style="--i:8">        ime: false,</span>
+<span style="--i:8">        ei_pending: false,</span>
+<span style="--i:8">        halted: false,</span>
+<span style="--i:8">        halt_bug: false,</span>
+<span style="--i:4">    }</span>
+<span style="--i:0">}</span></code></pre></figure>
+      </div>
+    </details>
+
+    <details id="rom">
+      <summary><b>ROM de la cartouche</b><span>32 Kio à 8 Mio</span><span class="m">0000–7FFF</span><span class="m">src/cartridge.rs</span></summary>
+      <div class="fiche">
+        <div>
+          <p>L'en-tête décrit la cartouche. RetroEmu le lit avant d'exécuter le programme et choisit le contrôleur d'après l'octet 0147.</p>
+          <table id="entete">
+            <thead><tr><th>Adresse</th><th>Champ</th><th>Cartouche insérée</th></tr></thead>
+            <tbody>
+              <tr><td class="m">0100–0103</td><td>Point d'entrée</td><td class="m" data-champ="entree"></td></tr>
+              <tr><td class="m">0134–0143</td><td>Titre</td><td class="m" data-champ="titre"></td></tr>
+              <tr><td class="m">0147</td><td>Contrôleur</td><td class="m" data-champ="type"></td></tr>
+              <tr><td class="m">0148</td><td>Taille de ROM, 32 Kio × 2<sup>n</sup></td><td class="m" data-champ="rom"></td></tr>
+              <tr><td class="m">0149</td><td>Taille de RAM</td><td class="m" data-champ="ram"></td></tr>
+              <tr><td class="m">014D</td><td>Somme de contrôle de <span class="nb">0134–014C</span></td><td class="m" data-champ="somme"></td></tr>
+            </tbody>
+          </table>
+          <p>La somme part de 0. À chaque octet, elle retire sa valeur puis 1, sur 8 bits.</p>
+          <p class="note"><a href="#cartouche">Voir le circuit de la cartouche</a></p>
+        </div>
+        <figure class="code"><figcaption>src/cartridge.rs, lignes 36–39</figcaption><pre data-src="src/cartridge.rs" data-extrait="let mut computed_checksum >> }"><code><span style="--i:0">let mut computed_checksum: u8 = 0;</span>
+<span style="--i:0">for &amp;b in &amp;rom[0x0134..=0x014C] {</span>
+<span style="--i:4">    computed_checksum = computed_checksum.wrapping_sub(b).wrapping_sub(1);</span>
+<span style="--i:0">}</span></code></pre><figcaption>src/cartridge.rs, lignes 165–170</figcaption><pre data-src="src/cartridge.rs" data-extrait="let mbc: Box<dyn Mbc> = match header.cartridge_type { >> 0x19..=0x1E"><code><span style="--i:0">let mbc: Box&lt;dyn Mbc&gt; = match header.cartridge_type {</span>
+<span style="--i:4">    0x00 =&gt; Box::new(RomOnly::new(rom)),</span>
+<span style="--i:4">    0x01..=0x03 =&gt; Box::new(Mbc1::new(rom, header.ram_size())), <i>// MBC1, +RAM, +BATTERY</i></span>
+<span style="--i:4">    0x05 | 0x06 =&gt; Box::new(Mbc2::new(rom)), <i>// MBC2, +BATTERY : sa RAM est dans la puce</i></span>
+<span style="--i:4">    <i>// MBC5, +RAM, +BATTERY, et les mêmes avec vibreur (« rumble »), qu'on ignore.</i></span>
+<span style="--i:4">    0x19..=0x1E =&gt; Box::new(Mbc5::new(rom, header.ram_size())),</span></code></pre></figure>
+      </div>
+    </details>
+
+    <details id="mbc">
+      <summary><b>Contrôleur de banques</b><span>MBC1, MBC2, MBC5</span><span class="m">0000–7FFF</span><span class="m">src/mbc.rs</span></summary>
+      <div class="fiche">
+        <div>
+          <p>Le MBC reçoit les écritures faites dans la zone de ROM. Il en déduit le numéro de banque et pilote les lignes d'adresse hautes de la ROM et de la RAM.</p>
+          <table>
+            <thead><tr><th>Écriture en</th><th>MBC1</th><th>MBC5</th></tr></thead>
+            <tbody>
+              <tr><td class="m">0000–1FFF</td><td>0A ouvre la RAM</td><td>0A ouvre la RAM</td></tr>
+              <tr><td class="m">2000–2FFF</td><td>Banque, bits 4–0</td><td>Banque, bits 7–0</td></tr>
+              <tr><td class="m">3000–3FFF</td><td>Banque, bits 4–0</td><td>Banque, bit 8</td></tr>
+              <tr><td class="m">4000–5FFF</td><td>Banque, bits 6–5, ou banque de RAM</td><td>Banque de RAM, bits 3–0</td></tr>
+              <tr><td class="m">6000–7FFF</td><td>Mode</td><td>Sans effet</td></tr>
+            </tbody>
+          </table>
+          <ul>
+            <li>MBC1 : 2 Mio au plus. La valeur 0 des bits 4–0 devient 1 ; les banques 20, 40 et 60 sont donc hors d'atteinte en <span class="nb">4000–7FFF</span>, soit 125 banques utiles sur 128.</li>
+            <li>MBC2 : 256 Kio au plus. Un seul registre en <span class="nb">0000–3FFF</span> : le bit 8 de l'adresse distingue l'ouverture de la RAM et le choix de banque. RAM interne de 512 × 4 bits, répétée dans toute la fenêtre ; les bits 7–4 se lisent à 1.</li>
+            <li>MBC5 : 8 Mio au plus, 512 banques. La banque 0 est admise en <span class="nb">4000–7FFF</span>.</li>
+            <li>Un numéro trop grand est ramené modulo le nombre de banques : sur une ROM de quatre banques, 5 désigne la banque 1.</li>
+          </ul>
+          <p class="note"><a href="#cartouche">Voir le MBC1 de la mire</a></p>
+        </div>
+        <figure class="code"><figcaption>src/mbc.rs, lignes 132–156</figcaption><pre data-src="src/mbc.rs" data-extrait="fn read_rom@Mbc for Mbc1;;fn write_rom@Mbc for Mbc1"><code><span style="--i:0">fn read_rom(&amp;self, addr: u16) -&gt; u8 {</span>
+<span style="--i:4">    let bank = match addr {</span>
+<span style="--i:8">        <i>// Mode 0 : toujours la banque 0. Mode 1 : 0x00, 0x20, 0x40 ou 0x60.</i></span>
+<span style="--i:8">        0x0000..=0x3FFF if self.advanced_mode =&gt; (self.bank_high as usize) &lt;&lt; 5,</span>
+<span style="--i:8">        0x0000..=0x3FFF =&gt; 0,</span>
+<span style="--i:8">        <i>// Les 2 bits hauts collés devant les 5 bits bas : un numéro sur 7 bits.</i></span>
+<span style="--i:8">        _ =&gt; (self.bank_high as usize) &lt;&lt; 5 | self.bank_low as usize,</span>
+<span style="--i:4">    };</span>
+<span style="--i:4">    read_banked_rom(&amp;self.rom, bank, (addr &amp; 0x3FFF) as usize)</span>
+<span style="--i:0">}</span>
+<span style="--i:0"><br></span>
+<span style="--i:0">fn write_rom(&amp;mut self, addr: u16, value: u8) {</span>
+<span style="--i:4">    match addr {</span>
+<span style="--i:8">        0x0000..=0x1FFF =&gt; self.ram_enabled = value &amp; 0x0F == 0x0A,</span>
+<span style="--i:8">        0x2000..=0x3FFF =&gt; {</span>
+<span style="--i:12">            <i>// La règle du MBC1 : 0 devient 1, car la banque 0 est déjà en 0x0000–0x3FFF.</i></span>
+<span style="--i:12">            self.bank_low = match value &amp; 0x1F {</span>
+<span style="--i:16">                0 =&gt; 1,</span>
+<span style="--i:16">                bank =&gt; bank,</span>
+<span style="--i:12">            };</span>
+<span style="--i:8">        }</span>
+<span style="--i:8">        0x4000..=0x5FFF =&gt; self.bank_high = value &amp; 0x03,</span>
+<span style="--i:8">        _ =&gt; self.advanced_mode = value &amp; 0x01 != 0,</span>
+<span style="--i:4">    }</span>
+<span style="--i:0">}</span></code></pre></figure>
+      </div>
+    </details>
+
+    <details id="sram">
+      <summary><b>RAM de la cartouche</b><span>2 à 128 Kio</span><span class="m">A000–BFFF</span><span class="m">src/mbc.rs</span></summary>
+      <div class="fiche">
+        <div>
+          <p>Mémoire facultative, souvent réservée aux sauvegardes. Elle est verrouillée par défaut : une lecture rend FF, une écriture est perdue. Une valeur dont le quartet bas vaut A, écrite en <span class="nb">0000–1FFF</span>, l'ouvre. Toute autre valeur la referme.</p>
+          <p>Le verrou protège les données pendant la coupure de l'alimentation, quand le bus prend des états quelconques.</p>
+          <p>La fenêtre ne montre que 8 Kio. Une RAM de 32 Kio forme quatre banques, choisies par le MBC. Une RAM de 2 Kio se répète quatre fois dans la fenêtre.</p>
+          <p class="note"><a href="#cartouche">Voir U3 sur le circuit de la cartouche</a></p>
+        </div>
+        <figure class="code"><figcaption>src/mbc.rs, lignes 88–92, 120–128</figcaption><pre data-src="src/mbc.rs" data-extrait="fn banked_ram_index;;fn ram_index@Mbc1"><code><span style="--i:0"><i>/// Position dans `ram` de l'adresse `addr` (0xA000–0xBFFF) de la banque `bank`.</i></span>
+<span style="--i:0"><i>/// Le modulo replie les petites RAM (2 Ko) et les banques qui n'existent pas.</i></span>
+<span style="--i:0">fn banked_ram_index(ram: &amp;[u8], bank: usize, addr: u16) -&gt; usize {</span>
+<span style="--i:4">    (bank * RAM_BANK_SIZE + (addr - 0xA000) as usize) % ram.len()</span>
+<span style="--i:0">}</span>
+<span style="--i:0"><br></span>
+<span style="--i:0"><i>/// Position dans `ram` de l'adresse `addr` (0xA000–0xBFFF), ou `None` si la RAM est</i></span>
+<span style="--i:0"><i>/// désactivée ou absente.</i></span>
+<span style="--i:0">fn ram_index(&amp;self, addr: u16) -&gt; Option&lt;usize&gt; {</span>
+<span style="--i:4">    if !self.ram_enabled || self.ram.is_empty() {</span>
+<span style="--i:8">        return None;</span>
+<span style="--i:4">    }</span>
+<span style="--i:4">    let bank = if self.advanced_mode { self.bank_high as usize } else { 0 };</span>
+<span style="--i:4">    Some(banked_ram_index(&amp;self.ram, bank, addr))</span>
+<span style="--i:0">}</span></code></pre></figure>
+      </div>
+    </details>
+
+    <details id="battery">
+      <summary><b>Pile de sauvegarde</b><span>CR1616, 3 V</span><span class="m">BT1</span><span class="m">src/cartridge.rs</span></summary>
+      <div class="fiche">
+        <div>
+          <p>Console éteinte, la pile alimente la RAM de la cartouche. Le type de cartouche, en 0147, indique sa présence.</p>
+          <p>La version de bureau remplace la pile par un fichier <code>.sav</code> placé à côté de la ROM, copie exacte de la RAM. Il est lu au chargement, écrit à la fermeture ou au changement de cartouche. Un fichier illisible arrête le chargement, pour ne pas être écrasé ensuite.</p>
+          <p>Dans cette page, rien n'est enregistré : la RAM est perdue à la fermeture.</p>
+          <p class="note"><a href="#cartouche">Voir BT1 sur le circuit de la cartouche</a></p>
+        </div>
+        <figure class="code"><figcaption>src/cartridge.rs, lignes 126–152</figcaption><pre data-src="src/cartridge.rs" data-extrait="fn load_save;;fn save"><code><span style="--i:0"><i>/// Recopie le fichier .sav dans la RAM. Pas de fichier : c'est une première partie.</i></span>
+<span style="--i:0"><i>/// Un fichier illisible est une erreur : continuer écraserait la sauvegarde à la fermeture.</i></span>
+<span style="--i:0">fn load_save(&amp;mut self, path: &amp;Path) -&gt; Result&lt;()&gt; {</span>
+<span style="--i:4">    let data = match std::fs::read(path) {</span>
+<span style="--i:8">        Ok(data) =&gt; data,</span>
+<span style="--i:8">        Err(error) if error.kind() == ErrorKind::NotFound =&gt; return Ok(()),</span>
+<span style="--i:8">        Err(error) =&gt; {</span>
+<span style="--i:12">            return Err(error).with_context(|| format!("impossible de lire la sauvegarde {}", path.display()));</span>
+<span style="--i:8">        }</span>
+<span style="--i:4">    };</span>
+<span style="--i:4">    let ram = self.mbc.ram_mut();</span>
+<span style="--i:4">    if data.len() != ram.len() {</span>
+<span style="--i:8">        log::warn!("{} fait {} octets au lieu de {}", path.display(), data.len(), ram.len());</span>
+<span style="--i:4">    }</span>
+<span style="--i:4">    let size = data.len().min(ram.len());</span>
+<span style="--i:4">    ram[..size].copy_from_slice(&amp;data[..size]);</span>
+<span style="--i:4">    Ok(())</span>
+<span style="--i:0">}</span>
+<span style="--i:0"><br></span>
+<span style="--i:0"><i>/// Écrit la RAM dans le fichier .sav. Sans pile, il n'y a rien à faire.</i></span>
+<span style="--i:0">pub fn save(&amp;self) -&gt; Result&lt;()&gt; {</span>
+<span style="--i:4">    if let Some(path) = &amp;self.save_path {</span>
+<span style="--i:8">        std::fs::write(path, self.mbc.ram())</span>
+<span style="--i:12">            .with_context(|| format!("impossible d'écrire la sauvegarde {}", path.display()))?;</span>
+<span style="--i:4">    }</span>
+<span style="--i:4">    Ok(())</span>
+<span style="--i:0">}</span></code></pre></figure>
+      </div>
+    </details>
+
+  </div>
+</section>
+
+<section class="bande" id="sources">
+  <div class="tete">
+    <h2>Sources et licences</h2>
+    <div class="texte2">
+      <p>Modèle, programme de mesure et émulateur réalisés pour ce projet. Game Boy est une marque de Nintendo. Page indépendante, sans lien avec Nintendo ni Sharp. Aucune ROM commerciale ni ROM de démarrage n'est distribuée ici.</p>
+    </div>
+  </div>
+  <ul class="sources">
+    <li><a href="https://github.com/Gekkio/gb-schematics">Gekkio, gb-schematics</a><span>Tracé du cuivre et contour des cartes DMG-CPU-06. Licence CC BY 4.0. Données converties et simplifiées.</span></li>
+    <li><a href="https://github.com/msinger/dmg-schematics">Michael Singer, dmg-schematics</a><span>Cellules, liaisons et noms de signaux de la puce. Licence CC BY-SA 4.0, qui s'applique aussi au plan affiché ici. Du même auteur, la <a href="https://github.com/msinger/dmg_cpu_b_map">carte interactive de la puce</a>.</span></li>
+    <li><a href="https://github.com/furrtek/DMG-CPU-Inside">Furrtek, DMG-CPU-Inside</a><span>Relevé d'origine de la puce DMG-CPU B, à partir de photographies. Licence CC BY-SA 4.0.</span></li>
+    <li><a href="https://gbhwdb.gekkio.fi/consoles/dmg/G24364283.html">Game Boy hardware database</a><span>Photographies consultées pour la disposition des pièces, de la carte écran et de la <a href="https://gbhwdb.gekkio.fi/cartridges/DMG-ZLE-0/">cartouche</a>. Non reproduites.</span></li>
+    <li><a href="https://gbdev.io/pandocs/">Pan Docs</a><span>Comportement du matériel, registres et durées.</span></li>
+    <li><a href="https://threejs.org/">three.js r160</a><span>Rendu 3D. Licence MIT. Caractères Barlow et Overpass Mono, licence OFL.</span></li>
+  </ul>
+  <p class="note">Simplifié ou indicatif : composants passifs, carte écran, convertisseur et circuit de cartouche, reconstitués d'après photographies ; grille de connexion et fils d'or du boîtier ; largeur des liaisons de la puce ; ordre des bits dans les matrices de HRAM et d'OAM.</p>
+</section>
+</main>
+
+<div class="bulle" id="bulle-fixe" hidden></div>
+
+<script src="js/three.min.js"></script>
+<script src="js/donnees.js"></script>
+<script src="js/machine.js"></script>
+<script src="js/lexique.js"></script>
+<script src="js/textures.js"></script>
+<script src="js/rendu.js"></script>
+<script src="js/puce3d.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/instruments.js"></script>
+<script src="js/page.js"></script>
 </body>
 </html>
